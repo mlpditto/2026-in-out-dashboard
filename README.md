@@ -752,6 +752,47 @@ git push origin main
 git add .; git commit -m "update"; git push origin main; firebase deploy --only "firestore,hosting"
 ```
 
+> ⚠️ `firebase deploy` เปล่า ๆ จะ deploy Cloud Functions ทุกตัวด้วย (รวม `weeklyCafeReport` ด้านล่าง) ถ้ายังไม่ได้ตั้ง secret ของเมล CAFE ให้ใช้ `--only` เสมอ
+
+---
+
+## ☕ สรุปชั่วโมง CAFE รายสัปดาห์ (`weeklyCafeReport`)
+
+Cloud Function ตั้งเวลา ส่งเมลสรุปชั่วโมงทำงานพนักงานแผนก CAFE ของสัปดาห์ก่อน **ทุกวันจันทร์ 08:00 เวลาไทย** (ช่วง จันทร์ 00:00 – อาทิตย์ 23:59)
+
+- อ่านอย่างเดียวจาก `users`, `attendance`, `schedules`, `leave_requests` ไม่เขียนหรือลบข้อมูล
+- เลือกพนักงานด้วยกติกาเดียวกับ `isCafeRole` ใน admin.js (สถานะ Approved เท่านั้น)
+- ชั่วโมงคิดแบบเดียวกับ `calcHoursFromLogs` (คู่ เข้างาน→ออกงาน ในวันเดียวกัน) ตัดเพดาน 12.5 ชม./วัน **ไม่ใช้ตัวคูณ GPS 0.8**
+- ตารางต่อคน: วันทำงาน · ชั่วโมงรวม · ชั่วโมงตามกะ · ต่าง · สาย (ครั้ง/นาที) · ⚠️ (ลืมกดเข้า/ออก, ถูกตัดเพดาน, นอกรัศมี 500 ม., มีกะแต่ไม่ลงเวลา) + แนบ CSV รายคนและรายวัน (UTF-8 BOM เปิดใน Excel ได้)
+- โค้ดอยู่ที่ `functions/cafe-report/` (คำนวณ `hours.js`, หน้าตาเมล `render.js`, ดึงข้อมูล/ส่ง `run.js`)
+
+### ทดสอบในเครื่อง (ข้อมูลปลอม ไม่แตะ Firestore ไม่ส่งเมล)
+```bash
+cd functions
+npm ci
+npm test                 # unit tests
+npm run report:dry-run   # สร้าง dry-run-out/cafe-weekly-email.html + CSV
+```
+
+### ตั้งค่าก่อน deploy (ทำครั้งเดียว)
+ผู้ส่ง ผู้รับ และรหัสเก็บใน **Firebase Secret Manager เท่านั้น** ห้ามใส่ในโค้ด README หรือ commit เพราะ repo เป็นสาธารณะ
+
+1. บัญชี Gmail ของร้านต้องเปิด 2-Step Verification แล้วสร้าง App Password ที่ https://myaccount.google.com/apppasswords
+2. ตั้ง secret (CLI จะถามค่าทีละตัว ค่าไม่ขึ้นในประวัติคำสั่ง):
+   ```bash
+   firebase functions:secrets:set CAFE_REPORT_FROM                # อีเมล Gmail ของร้านที่ใช้ส่ง
+   firebase functions:secrets:set CAFE_REPORT_TO                  # อีเมลผู้รับ (เจ้าของร้าน)
+   firebase functions:secrets:set CAFE_REPORT_GMAIL_APP_PASSWORD  # App Password 16 ตัว
+   ```
+3. (ไม่บังคับ) ทดลองรอบแรกแบบไม่ส่งเมล: ใส่ `CAFE_REPORT_DRY_RUN=true` ใน `functions/.env` (ไฟล์นี้ถูก gitignore) แล้วดูสรุปใน log
+4. Deploy เฉพาะฟังก์ชันนี้:
+   ```bash
+   firebase deploy --only functions:weeklyCafeReport
+   ```
+5. สั่งรันทันทีเพื่อทดสอบ: Google Cloud Console → Cloud Scheduler → งาน `firebase-schedule-weeklyCafeReport-asia-southeast1` → **Force run** (โหมดปกติจะส่งเมลจริง)
+
+เปลี่ยนผู้รับหรือรหัส: รัน `firebase functions:secrets:set ...` ใหม่ แล้ว deploy ฟังก์ชันซ้ำ (ควรลบเวอร์ชันเก่าด้วย `firebase functions:secrets:prune`)
+
 ---
 
 ## ⚙️ Tech Stack Summary
