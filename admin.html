@@ -17,7 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <link rel="stylesheet" href="admin.css?v=4.02">
+    <link rel="stylesheet" href="admin.css?v=4.03">
 </head>
 
 <body>
@@ -72,7 +72,7 @@
                         </li>
                     </ul>
                 </div>
-                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.02</span>
+                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.03</span>
                 <div class="dropdown">
                     <button class="btn btn-light rounded-pill border d-flex align-items-center gap-2 px-3"
                         data-bs-toggle="dropdown"><img id="adminProfilePic" src="https://via.placeholder.com/30"
@@ -469,6 +469,8 @@
                         </div>
 
                         <div id="nurseRosterPanelGrid" class="roster-panel">
+                            <!-- v4.03: show/hide the days of this month that are already over -->
+                            <div id="rosterGridTools" class="roster-grid-tools"></div>
                             <div class="roster-table-shell">
                                 <table class="nurse-roster-table">
                                     <thead id="nurseRosterHead"></thead>
@@ -1247,7 +1249,7 @@
         };
     </script>
 
-    <script type="module" src="admin.js?v=4.02"></script>
+    <script type="module" src="admin.js?v=4.03"></script>
 </body>
 
 </html>
