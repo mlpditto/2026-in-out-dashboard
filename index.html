@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.00</title>
+    <title>MLP Time Attendance v4.01</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -708,6 +708,401 @@
                 transform: rotate(360deg);
             }
         }
+
+        /* ---- K70: clock-out flow (status banner, CAFE sales, bottom sheet, day done) ---- */
+        .btn-refresh-44 {
+            width: 44px !important;
+            height: 44px;
+            min-width: 44px;
+            padding: 0 !important;
+            margin: 0 !important;
+            border-radius: 999px !important;
+            border: 1px solid #e2e8f0 !important;
+            background: #f8fafc;
+            color: #334155 !important;
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .btn-refresh-44 i { font-size: 1.05rem; }
+
+        .work-banner {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            border-radius: 14px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .work-banner-title {
+            font-weight: 700;
+            color: #047857;
+            font-size: 0.92rem;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .work-banner-title .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #10b981;
+            flex-shrink: 0;
+        }
+
+        .work-banner-sub {
+            font-size: 0.75rem;
+            color: #475569;
+        }
+
+        .work-banner-elapsed {
+            font-weight: 800;
+            color: #047857;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cafe-sales {
+            border: 2px solid #f59e0b;
+            background: #fffdf7;
+            border-radius: 16px;
+            padding: 12px;
+            margin-bottom: 10px;
+        }
+
+        .cafe-sales-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            font-weight: 800;
+            color: #92400e;
+            font-size: 0.92rem;
+            margin-bottom: 8px;
+        }
+
+        .cafe-req {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #92400e;
+            background: #fef3c7;
+            border: 1px solid #fcd34d;
+            border-radius: 999px;
+            padding: 1px 8px;
+            flex-shrink: 0;
+        }
+
+        .cafe-sales-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .cafe-field-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 3px;
+        }
+
+        .cafe-field-label small { font-weight: 400; color: #94a3b8; }
+
+        .cafe-input-wrap {
+            display: flex;
+            align-items: center;
+            border: 2px solid #f59e0b;
+            border-radius: 12px;
+            background: #fff;
+            padding: 0 8px;
+            min-height: 48px;
+        }
+
+        .cafe-input-wrap.is-invalid { border-color: #dc3545; }
+
+        .cafe-input-wrap:focus-within { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+
+        .cafe-baht { color: #94a3b8; font-weight: 700; margin-right: 4px; }
+
+        .cafe-input-wrap input {
+            border: 0;
+            outline: 0;
+            width: 100%;
+            min-width: 0;
+            text-align: right;
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #0f172a;
+            background: transparent;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cafe-field-err {
+            color: #dc3545;
+            font-size: 0.75rem;
+            min-height: 0;
+            margin-top: 4px;
+        }
+
+        .cafe-field-err:empty { display: none; }
+
+        .cafe-total {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            background: #fef3c7;
+            border-radius: 12px;
+            padding: 8px 12px;
+            margin-top: 8px;
+            color: #92400e;
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+
+        .cafe-total b { font-size: 1.1rem; font-weight: 800; white-space: nowrap; }
+
+        .cafe-sales-foot {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            margin-top: 6px;
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        .k70-linkbtn {
+            background: none !important;
+            border: 0 !important;
+            padding: 6px 0 !important;
+            margin: 0 !important;
+            width: auto !important;
+            display: inline !important;
+            color: #b45309 !important;
+            font-weight: 700;
+            font-size: 0.78rem !important;
+            text-decoration: underline;
+            box-shadow: none !important;
+            min-height: 32px;
+        }
+
+        #cafeNote { margin-top: 6px; font-size: 0.9rem; border-radius: 10px; }
+
+        #btnCheckOut:disabled,
+        #btnCheckOut.is-locked {
+            background: #e2e8f0 !important;
+            color: #64748b !important;
+            box-shadow: none !important;
+            opacity: 1;
+            cursor: not-allowed;
+        }
+
+        .out-hint {
+            font-size: 0.75rem;
+            color: #64748b;
+            text-align: center;
+            margin-top: 6px;
+        }
+
+        .day-done {
+            background: #ecfdf5;
+            border: 2px solid #6ee7b7;
+            border-radius: 16px;
+            padding: 12px;
+        }
+
+        .day-done-title { font-weight: 800; color: #047857; font-size: 1.02rem; margin-bottom: 4px; }
+
+        .day-done-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 2px 8px;
+            font-weight: 700;
+            color: #0f172a;
+            font-size: 0.88rem;
+        }
+
+        .k70-money {
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            border-radius: 12px;
+            padding: 8px 12px;
+            margin-top: 8px;
+            font-size: 0.85rem;
+            color: #92400e;
+        }
+
+        .k70-money div { display: flex; justify-content: space-between; gap: 8px; }
+
+        .k70-money div > :last-child { white-space: nowrap; text-align: right; }
+
+        .k70-money div > :first-child { min-width: 0; }
+
+        .k70-money .k70-money-total {
+            border-top: 1px dashed #f59e0b;
+            margin-top: 4px;
+            padding-top: 4px;
+            font-weight: 800;
+            font-size: 0.95rem;
+        }
+
+        .day-done-more { font-size: 0.78rem; color: #64748b; text-align: center; margin-top: 8px; }
+
+        /* hours card: today on its own row, then week / month / year in equal cells */
+        .stat-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+
+        .stat-today {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 2px 8px;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 8px 12px;
+            margin-bottom: 6px;
+            font-size: 0.82rem;
+            color: #475569;
+        }
+
+        .stat-today b { font-size: 1.15rem; font-weight: 800; color: #0f172a; white-space: nowrap; }
+
+        .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+
+        .stat-cell {
+            background: #f8fafc;
+            border-radius: 10px;
+            padding: 6px 4px;
+            text-align: center;
+            min-width: 0;
+        }
+
+        .stat-cell .lean-stat-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .stat-cell .lean-stat-val {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: baseline;
+            gap: 0 3px;
+            font-size: clamp(0.88rem, 4.3vw, 1.05rem);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-cell .lean-stat-val small { font-size: 0.7rem; font-weight: 600; color: #64748b; }
+
+        .stat-cell .lean-stat-val .is-text { font-size: 0.8rem; }
+
+        /* quick actions: one row, one column per visible tile */
+        .quick-actions-grid {
+            grid-template-columns: none;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
+        }
+
+        .quick-actions-grid .quick-action-tile {
+            flex-direction: column;
+            text-align: center;
+            gap: 6px;
+            padding: 10px 4px;
+            min-height: 76px;
+            height: 100%;
+        }
+
+        .quick-actions-grid .quick-action-meta { flex: 0 0 auto; }
+
+        .quick-actions-grid .quick-action-sub { display: none; }
+
+        /* bottom sheet built on SweetAlert2 */
+        .swal2-container.swal2-bottom { padding: 0 !important; }
+
+        .k70-sheet.swal2-popup {
+            width: 100% !important;
+            max-width: 520px;
+            border-radius: 22px 22px 0 0 !important;
+            padding: 8px 16px calc(16px + env(safe-area-inset-bottom)) !important;
+            margin: 0 auto !important;
+        }
+
+        .k70-sheet.swal2-popup::before {
+            content: "";
+            display: block;
+            width: 40px;
+            height: 4px;
+            border-radius: 2px;
+            background: #cbd5e1;
+            margin: 4px auto 6px;
+        }
+
+        .k70-sheet .swal2-title { font-size: 1.2rem !important; padding: 4px 0 0 !important; color: #0f172a; }
+
+        .k70-sheet .swal2-html-container { margin: 8px 0 0 !important; padding: 0 !important; text-align: left; font-size: 0.92rem; }
+
+        .k70-sheet .swal2-actions {
+            flex-direction: column-reverse;
+            width: 100%;
+            gap: 8px;
+            margin: 14px 0 0 !important;
+        }
+
+        .k70-sheet .swal2-actions .k70-sheet-btn {
+            width: 100% !important;
+            min-height: 52px;
+            margin: 0 !important;
+            border-radius: 14px !important;
+            font-size: 1.05rem !important;
+            font-weight: 700;
+            justify-content: center;
+        }
+
+        .k70-sheet .k70-sheet-confirm { border: 0 !important; }
+
+        .k70-sheet .k70-sheet-btn:focus { outline: none; box-shadow: none; }
+
+        .k70-sheet .k70-sheet-btn:focus-visible { outline: 3px solid rgba(15, 23, 42, 0.25); outline-offset: 2px; }
+
+        .k70-sheet .k70-sheet-confirm.is-out { background: #dc3545; color: #fff; }
+
+        .k70-sheet .k70-sheet-confirm.is-in,
+        .k70-close-btn { background: #198754 !important; color: #fff !important; }
+
+        .k70-sheet .k70-sheet-cancel { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0 !important; }
+
+        .k70-sheet .k70-sheet-btn:disabled { opacity: 0.75; }
+
+        .k70-sum { border: 1px solid #e2e8f0; border-radius: 12px; padding: 4px 12px; }
+
+        .k70-sum div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
+
+        .k70-sum div + div { border-top: 1px solid #f1f5f9; }
+
+        .k70-sum b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+        .k70-done-time { font-size: 2rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; line-height: 1.2; }
+
+        .k70-ko { font-size: 0.95rem; color: #94a3b8; font-weight: 600; margin-top: 8px; }
+
+        .k70-close-btn { min-width: 160px; min-height: 48px; border-radius: 12px !important; font-size: 1.05rem !important; }
     </style>
 </head>
 
@@ -788,16 +1183,15 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.00</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.01</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
-                    <div style="max-width: 100%; display: flex; align-items: center; gap: 4px;">
+                    <div style="max-width: 100%; display: flex; align-items: center; gap: 8px;">
                         <small id="showEmpId">ID</small>
-                        <button onclick="location.reload(true)" title="โหลดหน้าใหม่"
-                            class="btn border-0 p-0 text-muted opacity-50"
-                            style="display: inline-flex; width: auto; margin-bottom: 0; line-height: 1; vertical-align: middle;">
-                            <i class="bi bi-arrow-clockwise" style="font-size: 13px;"></i>
+                        <button type="button" onclick="location.reload(true)" title="โหลดหน้าใหม่" aria-label="โหลดหน้าใหม่"
+                            class="btn btn-refresh-44">
+                            <i class="bi bi-arrow-clockwise"></i>
                         </button>
                     </div>
                 </div>
@@ -841,6 +1235,61 @@
                     <i class="bi bi-info-circle"></i> คุณเพิ่งลงเวลาเข้างาน (ต้องทำงานอย่างน้อย 1 ชม.)
                 </div>
 
+                <!-- K70: on shift - kept for the whole shift, with the time worked so far -->
+                <div id="workStatusBanner" class="work-banner hidden" role="status">
+                    <div class="min-w-0">
+                        <div class="work-banner-title"><span class="dot"></span> กำลังทำงาน</div>
+                        <div class="work-banner-sub" id="workBannerSub">เข้างานเมื่อ --:-- น.</div>
+                    </div>
+                    <div class="text-end">
+                        <div class="work-banner-elapsed" id="workElapsed">0 ชม. 0 นาที</div>
+                        <div class="work-banner-sub">เวลาที่ผ่านไป</div>
+                    </div>
+                </div>
+
+                <!-- K70: CAFE sales before clock-out (static markup so a reload of the
+                     status does not wipe what was typed) -->
+                <div id="cafeSalesCard" class="cafe-sales hidden">
+                    <div class="cafe-sales-head">
+                        <span id="cafeSalesTitle"><i class="bi bi-cash-coin me-1"></i> ยอดขายก่อนออกงาน · CAFE</span>
+                        <span class="cafe-req">จำเป็น</span>
+                    </div>
+                    <div class="cafe-sales-grid" role="group" aria-labelledby="cafeSalesTitle">
+                        <label class="d-block mb-0">
+                            <span class="cafe-field-label">เงินสด <small>(บาท)</small></span>
+                            <span class="cafe-input-wrap" id="cafeCashWrap">
+                                <span class="cafe-baht" aria-hidden="true">฿</span>
+                                <input id="cafeCash" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"
+                                    placeholder="0.00" aria-describedby="cafeSalesErr"
+                                    oninput="onCafeSalesInput()" onblur="formatCafeField(this)">
+                            </span>
+                        </label>
+                        <label class="d-block mb-0">
+                            <span class="cafe-field-label">เงินโอน <small>(บาท)</small></span>
+                            <span class="cafe-input-wrap" id="cafeTransferWrap">
+                                <span class="cafe-baht" aria-hidden="true">฿</span>
+                                <input id="cafeTransfer" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+                                    placeholder="0.00" aria-describedby="cafeSalesErr"
+                                    oninput="onCafeSalesInput()" onblur="formatCafeField(this)">
+                            </span>
+                        </label>
+                    </div>
+                    <div class="cafe-field-err" id="cafeSalesErr" role="alert"></div>
+                    <div class="cafe-total">
+                        <span>ยอดรวมทั้งหมด</span>
+                        <b id="cafeSalesTotal" aria-live="polite">— บาท</b>
+                    </div>
+                    <div class="cafe-sales-foot">
+                        <span>ไม่มีรายการใส่ 0</span>
+                        <button type="button" class="k70-linkbtn" onclick="toggleCafeNote()" id="cafeNoteToggle">+ หมายเหตุ (ไม่บังคับ)</button>
+                    </div>
+                    <textarea id="cafeNote" class="form-control hidden" rows="2" maxlength="300"
+                        placeholder="เช่น เงินทอนขาด 20 บาท" aria-label="หมายเหตุยอดขาย (ไม่บังคับ)"></textarea>
+                </div>
+
+                <!-- K70: shift finished for today -->
+                <div id="dayDoneCard" class="hidden"></div>
+
                 <!-- Clock In / Out Primary CTA Buttons -->
                 <div>
                     <button onclick="recordTime('เข้างาน')" class="btn btn-success hidden w-100 py-3 mb-0" id="btnCheckIn" style="font-size: 1.05rem; border-radius: 12px;">
@@ -849,6 +1298,7 @@
                     <button onclick="recordTime('ออกงาน')" class="btn btn-danger hidden w-100 py-3 mb-0" id="btnCheckOut" style="font-size: 1.05rem; border-radius: 12px;">
                         <i class="bi bi-box-arrow-right me-1"></i> ออกงาน (Clock Out)
                     </button>
+                    <div id="outHint" class="out-hint hidden"></div>
                 </div>
             </div>
 
@@ -986,33 +1436,33 @@
 
             <!-- Lean Working Hours Metric Strip (1-Row 4-Columns) -->
             <div class="lean-stat-bar">
-                <div class="d-flex align-items-center justify-content-between px-1 mb-1.5">
-                    <span class="small fw-bold text-muted" style="font-size: 0.72rem; letter-spacing: 0.3px;">
-                        <i class="bi bi-clock-history me-1"></i> ชั่วโมงงานสะสม (WORKING HOURS)
-                    </span>
-                    <span class="text-muted small" style="font-size: 0.68rem;" id="todayInOutText"></span>
+                <div class="stat-head">
+                    <span><i class="bi bi-clock-history me-1"></i> ชั่วโมงงาน</span>
+                    <span class="text-muted fw-semibold" id="statYearLabel"></span>
                 </div>
-                <div class="row g-0 text-center">
-                    <div class="col-3 lean-stat-col">
-                        <div class="lean-stat-label text-truncate" id="hours1Title">Today</div>
-                        <div class="lean-stat-val" id="hours1Value">0.00</div>
+                <!-- the IN/OUT times now live in the status card; kept for older callers -->
+                <span id="todayInOutText" class="hidden"></span>
+                <div class="stat-today">
+                    <span id="hours1Title">วันนี้</span>
+                    <b id="hours1Value">0 ชม. 0 นาที</b>
+                </div>
+                <div class="stat-grid">
+                    <div class="stat-cell">
+                        <div class="lean-stat-label" id="hours2Title">สัปดาห์นี้</div>
+                        <div class="lean-stat-val"><span id="hours2Value">0.00</span><small>ชม.</small></div>
                     </div>
-                    <div class="col-3 lean-stat-col">
-                        <div class="lean-stat-label text-truncate" id="hours2Title">This week</div>
-                        <div class="lean-stat-val" id="hours2Value">0.00</div>
+                    <div class="stat-cell">
+                        <div class="lean-stat-label" id="hours3Title">เดือนนี้</div>
+                        <div class="lean-stat-val"><span id="hours3Value">0.00</span><small>ชม.</small></div>
                     </div>
-                    <div class="col-3 lean-stat-col">
-                        <div class="lean-stat-label text-truncate" id="hours3Title">This month</div>
-                        <div class="lean-stat-val" id="hours3Value">0.00</div>
-                    </div>
-                    <div class="col-3 lean-stat-col">
-                        <div class="lean-stat-label text-truncate" id="hours4Title">This year</div>
-                        <div class="lean-stat-val"><span id="hours4Value">0.00</span><span id="hours4Unit" class="text-muted ms-0.5" style="font-size: 0.72rem; font-weight: 500;">hr</span></div>
+                    <div class="stat-cell">
+                        <div class="lean-stat-label" id="hours4Title">ทั้งปี</div>
+                        <div class="lean-stat-val"><span id="hours4Value">0.00</span><small id="hours4Unit">ชม.</small></div>
                     </div>
                 </div>
             </div>
 
-            <!-- Quick Actions 2x2 Grid -->
+            <!-- Quick Actions: one row, a column per visible tile -->
             <div class="quick-actions-grid">
                 <button type="button" class="quick-action-tile" onclick="toggleSection('scheduleContent')">
                     <div class="quick-action-icon bg-primary bg-opacity-10 text-primary">
@@ -1558,9 +2008,11 @@
                     if (dateEl) dateEl.innerText = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
                 };
                 updateClock(); // Run immediately
+                const clockTick = updateClock;
+                const tickAll = () => { clockTick(); k70Tick(); };
                 // Clear any existing interval to prevent duplicates if show is called multiple times
                 if (window.clockInterval) clearInterval(window.clockInterval);
-                window.clockInterval = setInterval(updateClock, 1000);
+                window.clockInterval = setInterval(tickAll, 1000);
 
                 loadHistory();
                 loadSchedule();
@@ -1644,164 +2096,413 @@
             }
         };
 
-        // --- 🟢 CORE LOGIC: Record Time ---
-        window.recordTime = async (type) => {
-            // ... (keep existing recordTime logic but remove the duplicate checks inside since buttons are hidden?)
-            // Actually, keep server-side checks for safety, but UI will hide button.
-            const result = await Swal.fire({
-                title: `ยืนยันการ ${type}?`,
-                text: type === 'เข้างาน' ? "เริ่มงานสู้งานนะครับ!" : "เดินทางกลับโดยสวัสดิภาพครับ",
-                icon: 'question',
-                showCancelButton: true,
-                confirmButtonColor: type === 'เข้างาน' ? '#198754' : '#dc3545',
-                confirmButtonText: `ใช่, ${type}`,
-                cancelButtonText: 'ยกเลิก'
-            });
+        // --- K70: shared helpers for the clock-in / clock-out flow ---
+        const pad2 = n => String(n).padStart(2, '0');
+        const fmtHM = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())} น.`;
+        const fmtDur = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return `${Math.floor(m / 60)} ชม. ${m % 60} นาที`; };
+        const fmtBaht = n => Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        // same rule colors.js uses to paint the CAFE department
+        const isCafeUser = () => /CAFE|คาเฟ่/i.test((currentUser && currentUser.dept) || '');
+        const K70_OUT_LABEL = '<i class="bi bi-box-arrow-right me-1"></i> ออกงาน (Clock Out)';
+        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null };
 
-            if (!result.isConfirmed) return;
+        // ---- CAFE sales (cash + transfer) entered before clock-out ----
+        function parseBaht(raw) {
+            const s = String(raw || '').replace(/[,\s฿]/g, '');
+            if (s === '') return { empty: true };
+            if (!/^\d+(\.\d{0,2})?$/.test(s)) return { error: true };
+            return { value: Math.round(parseFloat(s) * 100) / 100 };
+        }
 
-            const btn = type === 'เข้างาน' ? document.getElementById('btnCheckIn') : document.getElementById('btnCheckOut');
-            const originalText = btn.innerHTML;
-            btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ตรวจสอบ...';
+        function readCafeSales(showMissing) {
+            const cashEl = document.getElementById('cafeCash');
+            const trEl = document.getElementById('cafeTransfer');
+            const c = parseBaht(cashEl.value), t = parseBaht(trEl.value);
+            document.getElementById('cafeCashWrap').classList.toggle('is-invalid', !!c.error || (showMissing && !!c.empty));
+            document.getElementById('cafeTransferWrap').classList.toggle('is-invalid', !!t.error || (showMissing && !!t.empty));
+            const err = document.getElementById('cafeSalesErr');
+            if (c.error || t.error) err.textContent = 'ใส่ตัวเลขตั้งแต่ 0 ขึ้นไป ทศนิยมไม่เกิน 2 ตำแหน่ง';
+            else if (showMissing && (c.empty || t.empty)) err.textContent = 'กรอกยอดเงินสดและเงินโอนให้ครบ (ไม่มีรายการใส่ 0)';
+            else err.textContent = '';
+            if (c.value === undefined || t.value === undefined) return null;
+            const total = Math.round((c.value + t.value) * 100) / 100;
+            const note = (document.getElementById('cafeNote').value || '').trim();
+            return { cash: c.value, transfer: t.value, total, note };
+        }
 
+        function updateCafeLock() {
+            const card = document.getElementById('cafeSalesCard');
+            const btnOut = document.getElementById('btnCheckOut');
+            const hint = document.getElementById('outHint');
+            if (card.classList.contains('hidden')) return;
+            const sales = readCafeSales(false);
+            btnOut.disabled = !sales;
+            btnOut.classList.toggle('is-locked', !sales);
+            hint.classList.remove('hidden');
+            hint.textContent = sales ? 'ตรวจยอดเงินและเวลารวมอีกครั้งในขั้นถัดไป' : 'กรอกยอดเงินสดและเงินโอนให้ครบก่อนออกงาน';
+        }
+
+        window.onCafeSalesInput = () => {
+            const sales = readCafeSales(false);
+            document.getElementById('cafeSalesTotal').textContent = sales ? `${fmtBaht(sales.total)} บาท` : '— บาท';
+            updateCafeLock();
+        };
+
+        window.formatCafeField = (el) => {
+            const p = parseBaht(el.value);
+            if (p.value !== undefined) el.value = fmtBaht(p.value);
+        };
+
+        window.toggleCafeNote = () => {
+            const note = document.getElementById('cafeNote');
+            note.classList.remove('hidden');
+            document.getElementById('cafeNoteToggle').classList.add('hidden');
+            note.focus();
+        };
+
+        function clearCafeForm() {
+            ['cafeCash', 'cafeTransfer', 'cafeNote'].forEach(id => { document.getElementById(id).value = ''; });
+            document.getElementById('cafeNote').classList.add('hidden');
+            document.getElementById('cafeNoteToggle').classList.remove('hidden');
+            document.getElementById('cafeSalesTotal').textContent = '— บาท';
+            readCafeSales(false);
+        }
+
+        // cash_submissions has no read rule for staff, so what this phone sent today is kept
+        // in localStorage to show it again after a reload. Other phones will not see it.
+        const salesPrefix = () => `mlp.cafeSales.${currentUser.lineUserId}.`;
+        const salesKey = () => salesPrefix() + new Date().toLocaleDateString('sv');
+        function loadSalesLog() { try { return JSON.parse(localStorage.getItem(salesKey())) || []; } catch (e) { return []; } }
+        function saveSalesLog(arr) { try { localStorage.setItem(salesKey(), JSON.stringify(arr)); } catch (e) { console.warn('sales log not saved', e); } }
+        function pruneSalesLog() {
             try {
-                // GPS Force
-                if (!navigator.geolocation) throw new Error("อุปกรณ์ไม่รองรับ GPS");
-                navigator.geolocation.getCurrentPosition(async (pos) => {
-                    await save(type, pos.coords.latitude, pos.coords.longitude);
-                }, (err) => {
-                    Swal.fire({ title: 'ต้องการพิกัด GPS', text: 'กรุณาเปิด GPS', icon: 'warning' });
-                    btn.disabled = false; btn.innerHTML = originalText;
-                }, { enableHighAccuracy: true });
+                const keep = salesKey(), pre = salesPrefix();
+                Object.keys(localStorage).filter(k => k.startsWith(pre) && k !== keep).forEach(k => localStorage.removeItem(k));
+            } catch (e) { /* storage blocked - nothing to prune */ }
+        }
 
-            } catch (err) {
-                Swal.fire('แจ้งเตือน', err.message, 'warning');
-                btn.disabled = false; btn.innerHTML = originalText;
+        async function writeCafeSales(sales) {
+            const log = loadSalesLog();
+            const last = log[log.length - 1];
+            // the cash row went in but the clock-out did not: a retry must not file it twice
+            if (last && !last.outSaved && last.cash === sales.cash && last.transfer === sales.transfer && (last.note || '') === sales.note) return;
+            const data = {
+                userId: currentUser.lineUserId,
+                name: currentUser.name,
+                dept: currentUser.dept,
+                date: new Date().toLocaleDateString('sv'),
+                timestamp: serverTimestamp(),
+                entries: {
+                    cash: { name: 'เงินสด', val: sales.cash, qty: 1, subTotal: sales.cash },
+                    transfer: { name: 'เงินโอน', val: sales.transfer, qty: 1, subTotal: sales.transfer }
+                },
+                totalAmount: sales.total,
+                drawerType: 'ยอดขายก่อนออกงาน · CAFE'
+            };
+            if (sales.note) data.note = sales.note;
+            const ref = await addDoc(collection(db, "cash_submissions"), data);
+            log.push({ cash: sales.cash, transfer: sales.transfer, total: sales.total, note: sales.note, docId: ref && ref.id, savedAt: Date.now(), outSaved: false });
+            saveSalesLog(log);
+        }
+
+        function markSalesOut() {
+            const log = loadSalesLog();
+            const last = log[log.length - 1];
+            if (last && !last.outSaved) { last.outSaved = true; last.outAt = Date.now(); saveSalesLog(log); }
+        }
+
+        const moneyBox = (s, totalLabel) => `<div class="k70-money">
+                <div><span>เงินสด</span><b>${fmtBaht(s.cash)} บาท</b></div>
+                <div><span>เงินโอน</span><b>${fmtBaht(s.transfer)} บาท</b></div>
+                <div class="k70-money-total"><span>${totalLabel}</span><span>${fmtBaht(s.total)} บาท</span></div>
+                ${s.note ? `<div class="small mt-1" style="display:block;">หมายเหตุ: ${escHtml(s.note)}</div>` : ''}
+            </div>`;
+
+        // ---- on-shift banner, live counters ----
+        function k70Tick() {
+            const now = Date.now();
+            if (k70.inAt) {
+                const el = document.getElementById('workElapsed');
+                if (el) el.textContent = fmtDur(now - k70.inAt);
             }
+            if (k70.hoursReady) {
+                const h1 = document.getElementById('hours1Value');
+                if (h1) h1.textContent = fmtDur(k70.todayDoneMs + (k70.inAt ? now - k70.inAt : 0));
+            }
+        }
 
-            async function save(type, lat, lng, isAuto = false) {
-                try {
-                    btn.innerHTML = '💾 บันทึก...';
+        function k70Reset() {
+            ['workStatusBanner', 'cafeSalesCard', 'dayDoneCard', 'outHint'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            const btnOut = document.getElementById('btnCheckOut');
+            btnOut.disabled = false;
+            btnOut.classList.remove('is-locked');
+            btnOut.innerHTML = K70_OUT_LABEL;
+            if (k70.unlockTimer) { clearTimeout(k70.unlockTimer); k70.unlockTimer = null; }
+        }
 
-                    let lateReason = "";
-                    let isLate = false;
-                    let delayMin = 0;
+        function showWorkBanner(inAt) {
+            document.getElementById('workBannerSub').textContent = `เข้างานเมื่อ ${fmtHM(inAt)}`;
+            document.getElementById('workStatusBanner').classList.remove('hidden');
+            k70Tick();
+        }
 
-                    // 🕒 LATE DETECTION LOGIC (Only for Clock-In)
-                    if (type === 'เข้างาน' && !isAuto) {
-                        const todayStr = new Date().toLocaleDateString('sv');
-                        const schedSnap = await getDocs(query(collection(db, "schedules"),
-                            where("userId", "==", currentUser.lineUserId),
-                            where("date", "==", todayStr)));
+        function setOutLocked(inAt) {
+            const unlockAt = new Date(inAt.getTime() + 3600e3);
+            const btnOut = document.getElementById('btnCheckOut');
+            btnOut.classList.remove('hidden');
+            btnOut.disabled = true;
+            btnOut.classList.add('is-locked');
+            btnOut.innerHTML = `<i class="bi bi-lock-fill me-1"></i> ออกงานได้ตั้งแต่ ${fmtHM(unlockAt)}`;
+            const hint = document.getElementById('outHint');
+            hint.textContent = 'ต้องทำงานอย่างน้อย 1 ชม. ก่อนลงเวลาออกงาน';
+            hint.classList.remove('hidden');
+            const wait = unlockAt.getTime() - Date.now() + 1000;
+            if (wait > 0 && wait < 2 * 3600e3) k70.unlockTimer = setTimeout(() => loadHistory(), wait);
+        }
 
-                        if (!schedSnap.empty) {
-                            const schedData = schedSnap.docs[0].data();
-                            const shiftDetail = schedData.shiftDetail || "";
-                            // Match HH:mm from shiftDetail (e.g., ⏰ 10:00 - 19:00)
-                            const timeMatch = shiftDetail.match(/(\d{1,2}):(\d{2})/);
+        function setOutReady() {
+            const btnOut = document.getElementById('btnCheckOut');
+            btnOut.classList.remove('hidden');
+            btnOut.innerHTML = K70_OUT_LABEL;
+            if (isCafeUser()) {
+                document.getElementById('cafeSalesCard').classList.remove('hidden');
+                updateCafeLock();
+            } else {
+                btnOut.disabled = false;
+                btnOut.classList.remove('is-locked');
+            }
+        }
 
-                            if (timeMatch) {
-                                const schedHour = parseInt(timeMatch[1]);
-                                const schedMin = parseInt(timeMatch[2]);
+        // today's logs (ascending) -> first in, last out, completed time, open clock-in
+        function summarizeToday(logs) {
+            let firstIn = null, lastOut = null, openIn = null, doneMs = 0;
+            logs.forEach(r => {
+                const t = r.timestamp ? r.timestamp.toDate() : new Date();
+                if (r.type === 'เข้างาน') { if (!firstIn) firstIn = t; openIn = t; }
+                else if (r.type === 'ออกงาน') { lastOut = t; if (openIn) { doneMs += t - openIn; openIn = null; } }
+            });
+            return { firstIn, lastOut, openIn, doneMs };
+        }
 
-                                const now = new Date();
-                                const schedTime = new Date(now);
-                                schedTime.setHours(schedHour, schedMin, 0, 0);
+        function renderDayDone(sum) {
+            const card = document.getElementById('dayDoneCard');
+            const cafe = isCafeUser();
+            const sent = cafe ? loadSalesLog().filter(x => x.outSaved) : [];
+            let money = '';
+            if (sent.length) {
+                const tot = sent.reduce((a, x) => ({ cash: a.cash + x.cash, transfer: a.transfer + x.transfer, total: a.total + x.total }), { cash: 0, transfer: 0, total: 0 });
+                tot.note = sent.length === 1 ? (sent[0].note || '') : '';
+                money = moneyBox(tot, sent.length > 1 ? `ยอดรวมที่ส่งแล้ว (${sent.length} รอบ)` : 'ยอดรวมที่ส่งแล้ว');
+            } else if (cafe) {
+                money = '<div class="small text-muted mt-2">ยอดขายที่ส่งแสดงเฉพาะบนเครื่องที่กรอกยอด</div>';
+            }
+            const span = sum.firstIn && sum.lastOut ? `เข้า ${fmtHM(sum.firstIn)} → ออก ${fmtHM(sum.lastOut)}` : '';
+            card.innerHTML = `<div class="day-done">
+                    <div class="day-done-title"><i class="bi bi-check-circle-fill me-1"></i> ลงเวลาครบแล้ววันนี้</div>
+                    <div class="day-done-row"><span>${span}</span><span>${fmtDur(sum.doneMs)}</span></div>
+                    ${money}
+                </div>
+                <div class="day-done-more">ต้องเข้ากะเพิ่ม?
+                    <button type="button" class="k70-linkbtn" style="color:#0f766e !important;" onclick="recordTime('เข้างาน')">ลงเวลาเข้างานรอบใหม่</button>
+                </div>`;
+            card.classList.remove('hidden');
+        }
 
-                                // Grace period: 5 minutes
-                                if (now > new Date(schedTime.getTime() + 5 * 60000)) {
-                                    isLate = true;
-                                    delayMin = Math.round((now - schedTime) / 60000);
+        // ---- shift info for the clock-in sheet (and the late rule) ----
+        async function getShiftInfo(now) {
+            const todayStr = now.toLocaleDateString('sv');
+            const schedSnap = await getDocs(query(collection(db, "schedules"),
+                where("userId", "==", currentUser.lineUserId),
+                where("date", "==", todayStr)));
+            if (schedSnap.empty) return { shiftText: '', late: false };
+            const shiftDetail = schedSnap.docs[0].data().shiftDetail || '';
+            const info = { shiftText: shiftDetail.replace('⏰', '').trim(), late: false };
+            // Match HH:mm from shiftDetail (e.g., ⏰ 10:00 - 19:00)
+            const m = shiftDetail.match(/(\d{1,2}):(\d{2})/);
+            if (m) {
+                const schedTime = new Date(now);
+                schedTime.setHours(parseInt(m[1]), parseInt(m[2]), 0, 0);
+                // Grace period: 5 minutes
+                if (now > new Date(schedTime.getTime() + 5 * 60000)) {
+                    info.late = true;
+                    info.schedTime = schedTime.getTime();
+                    info.start = m[0];
+                    info.delayMin = Math.round((now - schedTime) / 60000);
+                }
+            }
+            return info;
+        }
 
-                                    const { value: reason } = await Swal.fire({
-                                        title: 'คุณมาสายกว่ากำหนด',
-                                        text: `ตารางงานเริ่ม ${timeMatch[0]} น. (สาย ${delayMin} นาที)`,
-                                        input: 'textarea',
-                                        inputLabel: 'กรุณาระบุเหตุผลที่มาสาย',
-                                        inputPlaceholder: 'ติดฝน / รถติด / ธุระส่วนตัว...',
-                                        icon: 'warning',
-                                        allowOutsideClick: false,
-                                        allowEscapeKey: false,
-                                        inputValidator: (value) => {
-                                            if (!value || !value.trim()) return 'จำเป็นต้องระบุเหตุผลครับ'
-                                        }
-                                    });
-                                    // The dialog is not dismissable, but if it ever is, do not file the
-                                    // clock-in with a placeholder reason - stop and let them try again
-                                    if (!reason || !reason.trim()) {
-                                        Swal.fire({
-                                            icon: 'info',
-                                            title: 'ยกเลิกการลงเวลา',
-                                            text: 'ต้องระบุเหตุผลที่มาสายก่อนจึงจะลงเวลาเข้างานได้ครับ',
-                                            timer: 3000,
-                                            showConfirmButton: false
-                                        });
-                                        return;
-                                    }
-                                    lateReason = reason.trim();
-                                }
-                            }
+        const getPosition = () => new Promise((resolve, reject) => {
+            if (!navigator.geolocation) return reject(new Error('อุปกรณ์ไม่รองรับ GPS'));
+            navigator.geolocation.getCurrentPosition(
+                pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+                () => reject(new Error('ต้องการพิกัด GPS กรุณาเปิด GPS แล้วกดยืนยันอีกครั้ง')),
+                { enableHighAccuracy: true, timeout: 30000 });
+        });
+
+        async function writeAttendance(type, pos, info, reason) {
+            let isLate = false, delayMin = 0, lateReason = '';
+            if (type === 'เข้างาน' && info.late) {
+                isLate = true;
+                delayMin = Math.round((Date.now() - info.schedTime) / 60000);
+                lateReason = String(reason || '').trim();
+            }
+            const { lat, lng } = pos;
+            await addDoc(collection(db, "attendance"), {
+                userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
+                type: type, timestamp: serverTimestamp(),
+                location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`, userAgent: navigator.userAgent,
+                isLate: isLate,
+                lateReason: lateReason,
+                delayMin: delayMin
+            });
+        }
+
+        function setSheetSaving(on) {
+            const ok = Swal.getConfirmButton(), cancel = Swal.getCancelButton();
+            if (!ok) return;
+            if (on) {
+                ok.dataset.label = ok.innerHTML;
+                ok.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span> กำลังบันทึก...';
+            } else if (ok.dataset.label) {
+                ok.innerHTML = ok.dataset.label;
+            }
+            ok.disabled = on;
+            if (cancel) cancel.disabled = on;
+            ok.setAttribute('aria-busy', on ? 'true' : 'false');
+        }
+
+        // --- 🟢 CORE LOGIC: Record Time ---
+        // A bottom sheet shows what is about to be saved; the save runs inside the sheet
+        // (preConfirm) so it can say "กำลังบันทึก..." and a second tap cannot file twice.
+        window.recordTime = async (type) => {
+            if (k70.busy) return;
+            const isOut = type === 'ออกงาน';
+            const cafe = isOut && isCafeUser();
+            const sales = cafe ? readCafeSales(true) : null;
+            if (cafe && !sales) {
+                const cashEl = document.getElementById('cafeCash');
+                (parseBaht(cashEl.value).value === undefined ? cashEl : document.getElementById('cafeTransfer')).focus();
+                return;
+            }
+            k70.busy = true;
+            try {
+                const opened = new Date();
+                let info = { shiftText: '', late: false };
+                if (!isOut) {
+                    try { info = await getShiftInfo(opened); } catch (e) { console.error('shift lookup failed', e); }
+                }
+
+                const rows = [];
+                if (isOut) {
+                    if (k70.inAt) rows.push(['เข้างาน', fmtHM(k70.inAt)]);
+                    rows.push(['ออกงาน', fmtHM(opened)]);
+                    if (k70.inAt) rows.push(['รวมวันนี้', fmtDur(k70.todayDoneMs + (opened - k70.inAt))]);
+                } else {
+                    rows.push(['เวลาเข้างาน', fmtHM(opened)]);
+                    if (info.shiftText) rows.push(['เวรวันนี้', escHtml(info.shiftText)]);
+                    rows.push(['ออกงานได้ตั้งแต่', fmtHM(new Date(opened.getTime() + 3600e3))]);
+                }
+                let html = `<div class="k70-sum">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+                if (sales) html += moneyBox(sales, 'ยอดรวม');
+                if (info.late) html += `<div class="text-danger fw-bold small mt-2"><i class="bi bi-exclamation-triangle-fill me-1"></i> มาสายกว่ากำหนด ${info.delayMin} นาที (เวรเริ่ม ${info.start} น.)</div>`;
+
+                const params = {
+                    position: 'bottom',
+                    title: isOut ? 'ยืนยันออกงาน' : 'ยืนยันเข้างาน',
+                    html,
+                    buttonsStyling: false,
+                    customClass: {
+                        popup: 'k70-sheet',
+                        confirmButton: `k70-sheet-btn k70-sheet-confirm ${isOut ? 'is-out' : 'is-in'}`,
+                        cancelButton: 'k70-sheet-btn k70-sheet-cancel'
+                    },
+                    showCancelButton: true,
+                    confirmButtonText: isOut ? '<i class="bi bi-box-arrow-right me-1"></i> ยืนยันออกงาน' : '<i class="bi bi-geo-alt-fill me-1"></i> ยืนยันเข้างาน',
+                    cancelButtonText: 'ยกเลิก',
+                    allowOutsideClick: () => !k70.saving,
+                    allowEscapeKey: () => !k70.saving,
+                    preConfirm: async (value) => {
+                        if (k70.saving) return false;
+                        k70.saving = true;
+                        setSheetSaving(true);
+                        try {
+                            const pos = await getPosition();
+                            if (cafe) await writeCafeSales(sales);
+                            await writeAttendance(type, pos, info, value);
+                            k70.lastStamp = new Date();
+                            if (cafe) markSalesOut();
+                            return true;
+                        } catch (e) {
+                            console.error('record time failed', e);
+                            setSheetSaving(false);
+                            Swal.showValidationMessage(e.message || 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง');
+                            return false;
+                        } finally {
+                            k70.saving = false;
                         }
                     }
-
-                    await addDoc(collection(db, "attendance"), {
-                        userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
-                        type: type, timestamp: serverTimestamp(),
-                        location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`, userAgent: navigator.userAgent,
-                        isLate: isLate,
-                        lateReason: lateReason,
-                        delayMin: delayMin
+                };
+                if (info.late) {
+                    Object.assign(params, {
+                        input: 'textarea',
+                        inputLabel: 'เหตุผลที่มาสาย (จำเป็น)',
+                        inputPlaceholder: 'ติดฝน / รถติด / ธุระส่วนตัว...',
+                        inputValidator: (v) => { if (!v || !v.trim()) return 'จำเป็นต้องระบุเหตุผลครับ'; }
                     });
+                }
 
-                    if (liff.isInClient()) {
-                        const context = liff.getContext();
-                        if (context && context.type !== 'none') {
-                            try {
-                                await liff.sendMessages([{
-                                    type: 'text',
-                                    text: `${type === 'เข้างาน' ? '🟢' : '🔴'} ลงเวลา: ${type}\nโดย: ${currentUser.name}\nเวลา: ${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`
-                                }]);
-                            } catch (e) {
-                                console.error('LIFF sendMessages error:', e);
-                                // If it fails (likely permission denied), notify the user
-                                Swal.fire({
-                                    title: 'บันทึกสำเร็จ แต่ส่งข้อความไม่ขึ้น',
-                                    text: 'ระบบไม่สามารถส่งข้อความเข้ากลุ่มอัตโนมัติได้ กรุณาตรวจสอบว่าท่านได้อนุญาตสิทธิ์ "ส่งข้อความ" ให้กับแอปใน LINE หรือไม่',
-                                    icon: 'warning',
-                                    confirmButtonText: 'รับทราบ'
-                                });
-                            }
+                const res = await Swal.fire(params);
+                if (!res.isConfirmed) return;
+
+                const at = k70.lastStamp || new Date();
+                const totalMs = isOut && k70.inAt ? k70.todayDoneMs + (at - k70.inAt) : 0;
+                if (cafe) clearCafeForm();
+
+                let msgWarn = '';
+                if (liff.isInClient()) {
+                    const context = liff.getContext();
+                    if (context && context.type !== 'none') {
+                        let text = `${isOut ? '🔴' : '🟢'} ลงเวลา: ${type}\nโดย: ${currentUser.name}\nเวลา: ${at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`;
+                        if (sales) text += `\n💵 ยอดขาย CAFE: สด ${fmtBaht(sales.cash)} / โอน ${fmtBaht(sales.transfer)} / รวม ${fmtBaht(sales.total)} บาท`;
+                        try {
+                            await liff.sendMessages([{ type: 'text', text }]);
+                        } catch (e) {
+                            console.error('LIFF sendMessages error:', e);
+                            msgWarn = 'บันทึกสำเร็จ แต่ส่งข้อความเข้ากลุ่มไม่ขึ้น กรุณาตรวจว่าอนุญาตสิทธิ์ "ส่งข้อความ" ให้แอปใน LINE แล้ว';
                         }
                     }
-                    if (!isAuto) {
-                        if (type === 'ออกงาน') {
-                            let endText = '<div class="mb-2">พักผ่อนให้เต็มที่นะครับ</div><div style="font-size:1.8rem; font-weight:bold; color:#ff6b6b;">또 만나요</div><div class="text-muted small mt-1">(แล้วเจอกันใหม่ครับ)</div>';
-                            if (currentUser.taskClockOut) {
-                                endText = `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mb-3 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> งานที่ต้องทำก่อนกลับ:</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${currentUser.taskClockOut}</div></div>` + endText;
-                            }
-                            Swal.fire({
-                                title: 'เลิกงานแล้ว!',
-                                html: endText,
-                                icon: 'success',
-                                confirmButtonText: 'รับทราบ/ปิด'
-                            });
-                        } else {
-                            if (currentUser.taskClockIn) {
-                                Swal.fire({
-                                    title: 'บันทึกเข้างานสำเร็จ',
-                                    html: `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mt-2 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> งานที่ต้องทำ:</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${currentUser.taskClockIn}</div></div>`,
-                                    icon: 'success',
-                                    confirmButtonText: 'รับทราบ'
-                                });
-                            } else {
-                                Swal.fire('สำเร็จ', `บันทึก ${type} เรียบร้อย`, 'success');
-                            }
-                        }
-                    }
-                    loadHistory(); // Reload to toggle buttons
-                    loadWorkingHours(); // Reload working hours
-                } catch (e) { Swal.fire('Error', e.message, 'error'); }
-                finally { btn.disabled = false; btn.innerHTML = originalText; }
+                }
+
+                const task = isOut ? currentUser.taskClockOut : currentUser.taskClockIn;
+                let doneHtml = '';
+                if (task) doneHtml += `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mb-3 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> ${isOut ? 'งานที่ต้องทำก่อนกลับ:' : 'งานที่ต้องทำ:'}</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${task}</div></div>`;
+                doneHtml += `<div class="text-muted small">${isOut ? 'เวลาออกงาน' : 'เวลาเข้างาน'}</div><div class="k70-done-time">${fmtHM(at)}</div>`;
+                if (isOut) {
+                    if (totalMs) doneHtml += `<div class="text-muted small">รวมวันนี้ ${fmtDur(totalMs)}</div>`;
+                    if (sales) doneHtml += `<div class="text-start">${moneyBox(sales, 'ยอดรวมที่ส่ง')}</div>`;
+                    doneHtml += '<div class="mt-3">พักผ่อนให้เต็มที่นะครับ</div><div class="k70-ko">또 만나요 · แล้วเจอกันใหม่ครับ</div>';
+                } else {
+                    doneHtml += `<div class="text-muted small">ออกงานได้ตั้งแต่ ${fmtHM(new Date(at.getTime() + 3600e3))}</div>`;
+                }
+                if (msgWarn) doneHtml += `<div class="alert alert-warning small text-start mt-3 mb-0">${msgWarn}</div>`;
+                const stay = !!(task || msgWarn); // something to read: do not close by itself
+                Swal.fire({
+                    icon: 'success',
+                    title: isOut ? 'ออกงานเรียบร้อย' : 'เข้างานเรียบร้อย',
+                    html: doneHtml,
+                    confirmButtonText: 'ปิด',
+                    confirmButtonColor: '#198754',
+                    customClass: { confirmButton: 'k70-close-btn' },
+                    timer: stay ? undefined : 2000,
+                    timerProgressBar: !stay
+                });
+                loadHistory(); // Reload to toggle buttons
+                loadWorkingHours(); // Reload working hours
+            } finally {
+                k70.busy = false;
             }
         };
 
@@ -1833,6 +2534,11 @@
             const btnIn = document.getElementById('btnCheckIn');
             const btnOut = document.getElementById('btnCheckOut');
             const statusMsg = document.getElementById('clockInStatusMsg');
+            pruneSalesLog();
+            k70Reset();
+            const today = summarizeToday(logs);
+            k70.todayDoneMs = today.doneMs;
+            k70.inAt = today.openIn;
 
             if (!hasSchedule) {
                 // BLOCK CLOCKING IF NO SHIFT TO WORK TODAY
@@ -1889,19 +2595,12 @@
                     const diffMs = now - lastTimestamp;
                     const diffHours = diffMs / (1000 * 60 * 60);
 
-                    if (diffHours >= 1) {
-                        btnOut.classList.remove('hidden');
-                        if (statusMsg) statusMsg.classList.add('hidden');
-                    } else {
-                        btnOut.classList.add('hidden');
-                        if (statusMsg) {
-                            statusMsg.classList.remove('hidden');
-                            statusMsg.innerHTML = `<div class="p-2 bg-success bg-opacity-10 border border-success-subtle rounded-3 text-center mb-1">
-                                <span class="text-success fw-bold" style="font-size:0.85rem;"><i class="bi bi-hourglass-split"></i> เข้างานแล้ว ${lastTimestamp.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</span>
-                                <div class="text-muted" style="font-size:0.75rem;">(รอทำงานอย่างน้อย 1 ชม. เพื่อลงเวลาออกงาน)</div>
-                            </div>`;
-                        }
-                    }
+                    // K70: one on-shift banner for the whole shift; the clock-out button stays in
+                    // place, greyed out with the unlock time during the first hour
+                    if (statusMsg) statusMsg.classList.add('hidden');
+                    showWorkBanner(lastTimestamp);
+                    if (diffHours >= 1) setOutReady();
+                    else setOutLocked(lastTimestamp);
 
                     // Auto-close the shift at 23:00, but only when that stamp really is after the
                     // clock-in - someone starting a late shift at 23:10 must not be closed at 23:00
@@ -1910,6 +2609,15 @@
                         await performAutoCheckout(lastTimestamp);
                         return;
                     }
+                } else if (lastType === 'ออกงาน') {
+                    // K70 (P0): the day is done - no big green clock-in button. More than one
+                    // shift a day is still allowed (lastType decides), through a small link.
+                    btnIn.classList.add('hidden');
+                    btnOut.classList.add('hidden');
+                    if (statusMsg) statusMsg.classList.add('hidden');
+                    renderDayDone(today);
+                    const hc = document.getElementById('historyCollapseSection');
+                    if (hc && hc.style.display === 'none') toggleSection('historyCollapseSection');
                 } else {
                     btnIn.classList.remove('hidden');
                     btnOut.classList.add('hidden');
@@ -1936,17 +2644,31 @@
 
             if (snapMonth.empty) { list.innerHTML = "<p class='text-muted text-center small'>ยังไม่มีประวัติในเดือนนี้</p>"; return; }
             const historyRows = [];
+            // what this phone sent with today's clock-outs (newest row first, log oldest first)
+            const sentToday = isCafeUser() ? loadSalesLog().filter(x => x.outSaved) : [];
+            let outSeen = 0;
             snapMonth.forEach(d => {
                 const v = d.data();
                 const dObj = v.timestamp ? new Date(v.timestamp.seconds * 1000) : new Date();
                 const dateStr = dObj.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
-                const timeStr = dObj.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+                const timeStr = fmtHM(dObj);
                 const icon = v.type === 'เข้างาน' ? 'bi-geo-alt-fill text-success' : 'bi-box-arrow-right text-danger';
-                historyRows.push(`<li class="history-item ${v.type === 'เข้างาน' ? 'in' : 'out'}">
-                    <div class="d-flex align-items-center gap-2"><i class="bi ${icon}"></i> <span class="fw-bold">${v.type} <small class="text-muted fw-normal ms-1">(${dateStr})</small></span></div>
-                    <span class="mono-font badge bg-light text-dark border">${timeStr} น.</span>
+                let salesLine = '';
+                if (v.type === 'ออกงาน' && dObj >= start) {
+                    const s = sentToday[sentToday.length - 1 - outSeen++];
+                    if (s) salesLine = `<div class="text-muted" style="font-size:0.72rem; margin-left:1.6rem;">ส่งยอด ${fmtBaht(s.total)} ฿ (สด ${fmtBaht(s.cash)} / โอน ${fmtBaht(s.transfer)})</div>`;
+                }
+                // today's rows show at once; the rest of the month waits behind a toggle
+                historyRows.push(`<li class="history-item ${v.type === 'เข้างาน' ? 'in' : 'out'}${dObj >= start ? '' : ' hist-older hidden'}">
+                    <div><div class="d-flex align-items-center gap-2"><i class="bi ${icon}"></i> <span class="fw-bold">${v.type} <small class="text-muted fw-normal ms-1">(${dateStr})</small></span></div>${salesLine}</div>
+                    <span class="mono-font badge bg-light text-dark border">${timeStr}</span>
                 </li>`);
             });
+            const older = snapMonth.docs.filter(d => { const v = d.data(); return v.timestamp && new Date(v.timestamp.seconds * 1000) < start; }).length;
+            const todayCount = historyRows.length - older;
+            if (!todayCount) historyRows.unshift(`<li class="text-muted text-center small py-1" style="list-style:none;">วันนี้ยังไม่มีการลงเวลา</li>`);
+            if (older) historyRows.push(`<li style="list-style:none;" class="text-center"><button type="button" class="k70-linkbtn" style="color:#475569 !important;"
+                onclick="this.closest('ul').querySelectorAll('.hist-older').forEach(e => e.classList.remove('hidden')); this.parentElement.remove();">ดูประวัติทั้งเดือน (${older} รายการ)</button></li>`);
             list.innerHTML = historyRows.join('');
         }
 
@@ -2311,22 +3033,20 @@
                 const isPharmacistExtern = dept === 'Pharmacist Extern' || dept.includes('Intern');
 
                 const now = new Date();
-                const todayStr = 'Today ' + String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
-                const monthStr = 'This month ' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
-                const yearStr = 'This year ' + now.getFullYear();
-
-                const h1Title = document.getElementById('hours1Title');
-                if (h1Title) h1Title.innerText = todayStr;
+                // Thai labels and the Buddhist year, the same as the date at the top
+                const beYear = now.getFullYear() + 543;
+                const yearLabel = document.getElementById('statYearLabel');
+                if (yearLabel) yearLabel.innerText = `ปี ${beYear}`;
 
                 const h2Title = document.getElementById('hours2Title');
-                if (h2Title) h2Title.innerText = 'This week';
+                if (h2Title) h2Title.innerText = 'สัปดาห์นี้';
 
                 const h3Title = document.getElementById('hours3Title');
-                if (h3Title) h3Title.innerText = monthStr;
+                if (h3Title) h3Title.innerText = 'เดือนนี้';
 
                 const h4Title = document.getElementById('hours4Title');
                 if (h4Title) {
-                    h4Title.innerText = yearStr + (isPharmacistExtern ? ' ∞' : '');
+                    h4Title.innerText = `ทั้งปี ${beYear}` + (isPharmacistExtern ? ' ∞' : '');
                 }
 
                 await calculateHoursToday(); // Updates hours1Value
@@ -2338,18 +3058,15 @@
                     const elUnit = document.getElementById('hours4Unit');
                     if (elValue) {
                         elValue.innerText = 'in·fin·i·ty';
-                        elValue.classList.remove('fs-1');
-                        elValue.classList.add('fs-4');
+                        elValue.classList.add('is-text');
                     }
                     if (elUnit) elUnit.style.display = 'none';
                 } else {
+                    // same size as week and month - the bigger year figure ran off the card
                     const elValue = document.getElementById('hours4Value');
                     const elUnit = document.getElementById('hours4Unit');
-                    if (elValue) {
-                        elValue.classList.remove('fs-4');
-                        elValue.classList.add('fs-1');
-                    }
-                    if (elUnit) elUnit.style.display = 'inline';
+                    if (elValue) elValue.classList.remove('is-text');
+                    if (elUnit) elUnit.style.display = '';
                     await calculateHoursFromYearStart(); // Updates hours4Value
                 }
 
@@ -2425,31 +3142,28 @@
                 const snap = await getDocs(q);
                 const records = snap.docs.map(doc => doc.data());
 
-                let inTime = null;
-                let outTime = null;
-
-                records.forEach(r => {
-                    if (r.type === 'เข้างาน' && !inTime) {
-                        inTime = r.timestamp.toDate().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
-                    }
-                    if (r.type === 'ออกงาน') {
-                        outTime = r.timestamp.toDate().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
-                    }
-                });
+                const sum = summarizeToday(records);
 
                 const msgEl = document.getElementById('todayInOutText');
                 if (msgEl) {
-                    let txt = '';
-                    if (inTime) txt += `IN ${inTime}<br>`;
-                    if (outTime) txt += `OUT ${outTime}`;
-                    msgEl.innerHTML = txt;
+                    const parts = [];
+                    if (sum.firstIn) parts.push(`เข้า ${fmtHM(sum.firstIn)}`);
+                    if (sum.lastOut) parts.push(`ออก ${fmtHM(sum.lastOut)}`);
+                    msgEl.textContent = parts.join(' · ');
                 }
 
-                const hours = await calculateWorkingHours(startDate, endDate);
-                document.getElementById('hours1Value').innerText = hours.toFixed(2);
+                // Today reads as hours and minutes (9.17 looked like 9 h 17 min). While on
+                // shift it also counts the open shift, and says so; week / month / year still
+                // count finished shifts only.
+                k70.todayDoneMs = sum.doneMs;
+                k70.inAt = sum.openIn;
+                k70.hoursReady = true;
+                const h1Title = document.getElementById('hours1Title');
+                if (h1Title) h1Title.innerText = sum.openIn ? 'วันนี้ (กำลังทำงาน)' : (sum.doneMs > 0 ? 'วันนี้ (บันทึกแล้ว)' : 'วันนี้');
+                k70Tick();
             } catch (error) {
                 console.error('Error calculating hours today:', error);
-                document.getElementById('hours1Value').innerText = '0.00';
+                document.getElementById('hours1Value').innerText = '—';
             }
         }
 
