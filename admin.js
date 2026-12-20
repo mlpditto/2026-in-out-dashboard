@@ -183,18 +183,60 @@ function updateLiveClock() {
 
 window.loginWithGoogle = async () => { try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { Swal.fire('Login Error', e.message, 'error'); } };
 
+// v4.02 (UI/UX phase 1): the 7 icon-only tabs became 4 labelled groups.
+// A group with more than one page shows a sub-tab row under the top bar.
+const TAB_GROUPS = {
+    daily: ['attendance'],
+    shift: ['manage'],
+    people: ['users', 'eval'],
+    reports: ['report', 'fairness', 'survey']
+};
+const TAB_LABELS = {
+    attendance: { icon: 'bi-clock', text: 'เวลาเข้า-ออก' },
+    manage: { icon: 'bi-calendar-check', text: 'จัดการเวร & การลา' },
+    users: { icon: 'bi-person-gear', text: 'พนักงาน' },
+    eval: { icon: 'bi-journal-check', text: 'แบบประเมิน' },
+    report: { icon: 'bi-graph-up', text: 'รายงาน & ปฏิทิน' },
+    fairness: { icon: 'bi-shield-check', text: 'fair·ness' },
+    survey: { icon: 'bi-clipboard-data', text: 'ผลแบบสำรวจ' }
+};
+const lastTabInGroup = {};
+const groupOfTab = (tab) => Object.keys(TAB_GROUPS).find(g => TAB_GROUPS[g].includes(tab)) || 'daily';
+
+function renderSubTabs(group, activeTab) {
+    const bar = document.getElementById('subTabBar');
+    if (!bar) return;
+    const tabs = TAB_GROUPS[group] || [];
+    if (tabs.length < 2) { bar.innerHTML = ''; bar.classList.add('d-none'); return; }
+    bar.classList.remove('d-none');
+    bar.innerHTML = tabs.map(t => {
+        const lb = TAB_LABELS[t] || { icon: 'bi-dot', text: t };
+        const on = t === activeTab;
+        return `<button type="button" class="sub-tab${on ? ' active' : ''}" role="tab" aria-selected="${on}" data-tab="${t}" onclick="switchTab('${t}')"><i class="bi ${lb.icon}" aria-hidden="true"></i><span>${lb.text}</span></button>`;
+    }).join('');
+}
+
+window.switchGroup = (group) => {
+    const tabs = TAB_GROUPS[group];
+    if (!tabs) return;
+    window.switchTab(lastTabInGroup[group] || tabs[0]);
+};
+
 window.switchTab = (tabName) => {
     if (tabName === 'newMembers') tabName = 'users';
     document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
     const target = document.getElementById('tab' + tabName.charAt(0).toUpperCase() + tabName.slice(1));
     if (target) target.classList.remove('hidden');
 
-    // Only target the MAIN navigation tabs, not inner card tabs
-    document.querySelectorAll('#mainTab .nav-link').forEach(el => el.classList.remove('active'));
-    document.querySelectorAll('#mainTab .nav-link').forEach(l => {
-        const oc = l.getAttribute('onclick');
-        if (oc && oc.includes(tabName)) l.classList.add('active');
+    // Only target the MAIN navigation groups, not inner card tabs
+    const group = groupOfTab(tabName);
+    lastTabInGroup[group] = tabName;
+    document.querySelectorAll('#mainTab .group-tab').forEach(btn => {
+        const on = btn.dataset.group === group;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    renderSubTabs(group, tabName);
 
     if (tabName === 'manage') { loadSchedules(); loadLeaveRequests(); }
     if (tabName === 'report') { setTimeout(initCalendar, 200); renderCharts(); }
@@ -449,6 +491,7 @@ function initNurseRosterControls() {
     yearEl.innerHTML = Array.from({ length: 7 }, (_, i) => currentBe - 3 + i)
         .map(y => `<option value="${y}" ${y === currentBe ? 'selected' : ''}>${y}</option>`).join('');
     renderNurseRosterPalette();
+    renderRosterLegend();
     nurseRosterReady = true;
 }
 
@@ -460,6 +503,16 @@ function renderNurseRosterPalette() {
             style="background:${s.color};color:${s.text}" onclick="selectNurseRosterShift('${s.key}')">
             ${s.label}<small>${s.name}</small>
         </button>`).join('');
+}
+
+// v4.02: one legend for every code the grid can draw, OT and CAFE included
+// (the palette above shows only the shifts that can be painted).
+function renderRosterLegend() {
+    const el = document.getElementById('rosterLegend');
+    if (!el) return;
+    const group = (title, list) => `<div class="roster-legend-group"><span class="roster-legend-title">${title}</span>${list.map(s =>
+        `<span class="roster-legend-item"><span class="roster-legend-code" style="background:${s.color};color:${s.text}">${s.label}</span>${esc(s.detail.replace(/^\S+\s/, ''))}</span>`).join('')}</div>`;
+    el.innerHTML = group('กะปกติ', NURSE_ROSTER_SHIFTS) + group('ควบกะ (OT)', ROSTER_OT_SHIFTS) + group('CAFE', CAFE_ROSTER_SHIFTS);
 }
 
 function getRosterUsers() {
@@ -1106,7 +1159,25 @@ window.renderPendingTotal = () => {
     if (!el) return;
     const c = window.pendingCounts;
     el.innerText = (c.leave || 0) + (c.newUsers || 0);
+    // v4.02: the same counts as small badges on the top-bar groups.
+    const setBadge = (id, n) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.textContent = n > 99 ? '99+' : String(n || 0);
+        b.classList.toggle('d-none', !n);
+    };
+    setBadge('groupBadgeShift', c.leave || 0);
+    setBadge('groupBadgePeople', c.newUsers || 0);
 };
+
+// v4.02: Enter or Space opens a card or row that acts as a button (role="button" tabindex="0").
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target;
+    if (!el || !el.matches || !el.matches('[role="button"][tabindex="0"]')) return;
+    e.preventDefault();
+    el.click();
+});
 
 window.loadLeaveRequests = async () => {
     const tPending = document.getElementById('leavePendingTableBody');
@@ -1750,18 +1821,19 @@ window.loadData = async () => {
         if (v.type === 'เข้างาน') c++;
         const deptText = getUserDept(v.userId, v.dept);
         const bg = v.type === 'เข้างาน' ? 'bg-success' : 'bg-danger';
-        const map = v.mapUrl ? `<a href="${v.mapUrl}" target="_blank" class="btn btn-sm btn-light border text-primary"><i class="bi bi-geo-alt-fill"></i></a>` : '-';
+        // v4.02: visible words next to the icons, so tablet users don't have to guess
+        const map = v.mapUrl ? `<a href="${v.mapUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-light border text-primary row-act" aria-label="ดูแผนที่ของ ${esc(v.name || '')}"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i> <span class="row-act-label">แผนที่</span></a>` : '-';
         const hoursHtml = getHoursHtml(v, userTodayHours[v.userId]);
 
         // Highlight row if user is currently IN
         const isStillIn = (v.type === 'เข้างาน' && currentStatusMap[v.userId] === 'เข้างาน');
         const rowClass = isStillIn ? 'table-success shadow-sm' : '';
 
-        let actionBtns = `<button onclick="delAttendance('${v.id}')" class="btn btn-sm btn-outline-danger border-0" title="ลบข้อมูล"><i class="bi bi-trash"></i></button>`;
-        actionBtns = `<button onclick="openEditAttendance('${v.id}')" class="btn btn-sm btn-outline-primary border-0 me-1" title="แก้ไขเวลา"><i class="bi bi-pencil-square"></i></button>` + actionBtns;
+        let actionBtns = `<button onclick="delAttendance('${v.id}')" class="btn btn-sm btn-outline-danger border-0 row-act" title="ลบข้อมูล" aria-label="ลบรายการนี้"><i class="bi bi-trash" aria-hidden="true"></i> <span class="row-act-label">ลบ</span></button>`;
+        actionBtns = `<button onclick="openEditAttendance('${v.id}')" class="btn btn-sm btn-outline-primary border-0 me-1 row-act" title="แก้ไขเวลา" aria-label="แก้ไขเวลา"><i class="bi bi-pencil-square" aria-hidden="true"></i> <span class="row-act-label">แก้ไข</span></button>` + actionBtns;
 
         if (v.type === 'เข้างาน') {
-            actionBtns = `<button onclick="openManualEntry('${escJs(v.userId)}', '${escJs(v.name)}', 'ออกงาน')" class="btn btn-sm btn-outline-warning me-1" title="ลงเวลาออกงาน"><i class="bi bi-box-arrow-right"></i></button>` + actionBtns;
+            actionBtns = `<button onclick="openManualEntry('${escJs(v.userId)}', '${escJs(v.name)}', 'ออกงาน')" class="btn btn-sm btn-outline-warning me-1 row-act" title="ลงเวลาออกงาน" aria-label="ลงเวลาออกงาน"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> <span class="row-act-label">ออกงาน</span></button>` + actionBtns;
         }
 
         // Late indicator - computed from this record's timestamp, not from stored fields
@@ -1780,7 +1852,7 @@ window.loadData = async () => {
         }
 
         const dColor = getDeptCategoryColor(deptText);
-        h += `<tr class="${rowClass}">
+        h += `<tr class="${rowClass}" data-uid="${esc(v.userId || '')}" data-status="${v.type === 'เข้างาน' ? (lateMin > 0 ? 'late' : 'ontime') : 'out'}">
             <td class="ps-3 mono-font">${new Date(v.timestamp.seconds * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false })}</td>
             <td class="col-user"><div class="user-cell">${getProfileImg(v.userId)}<div><h6 class="mb-0">${esc(v.name)}</h6><small class="text-muted">${esc(v.empId || '')}</small></div></div></td>
             <td><span class="badge" style="background:${dColor} !important; color:white !important; border:none; font-weight:600; min-width:80px; text-align:center;">${deptText}</span></td>
@@ -1796,6 +1868,7 @@ window.loadData = async () => {
 
     t.innerHTML = h || `<tr><td colspan="6" class="text-center py-5 text-muted">ไม่พบข้อมูล</td></tr>`;
     window.attDayCtx = { date: d, shifts: shiftsByUserDate };
+    renderAttSummary(currentStatusMap, shiftsByUserDate, d);
     renderAttView();
 
     // Load accumulative hours asynchronously in background
@@ -1846,6 +1919,78 @@ window.loadData = async () => {
             return imgHtml.replace('<img ', `<img title="${esc(u.name)} (${esc(u.dept || '')})" `);
         }).join('') + (activeProfiles.length > 8 ? `<span class="small text-white-50 ms-1">+${activeProfiles.length - 8}</span>` : '');
     }
+};
+
+// ── v4.02: a one-line summary of the day above the table ──────────────────────────────────────────────────────
+// มาตรงเวลา / สาย come from each person's first เข้างาน, ยังอยู่ / ออกแล้ว from their last log, and ยังไม่เข้า is
+// everyone rostered for a working shift that day (not OFF / ลา) with no log at all. Tapping a chip narrows the
+// table to those people and lists their names; tapping it again shows everyone.
+let attSummaryFilter = null;
+function renderAttSummary(currentStatusMap, shiftsByUserDate, dateStr) {
+    const box = document.getElementById('attSummary'), namesBox = document.getElementById('attSummaryNames');
+    if (!box) return;
+    const users = window.allUserData || {};
+    const userOf = (uid) => users[uid] || Object.values(users).find(u => u.lineUserId === uid || u._docId === uid);
+    const nameOf = (uid) => userOf(uid)?.name || (window.currentData || []).find(v => v.userId === uid)?.name || uid;
+
+    const groups = { ontime: new Set(), late: new Set(), absent: new Set(), in: new Set(), out: new Set() };
+    const seenFirst = new Set();
+    (window.currentData || []).forEach(v => {
+        if (v.type !== 'เข้างาน' || seenFirst.has(v.userId)) return;
+        seenFirst.add(v.userId);
+        const lateMin = calcLateMinutes(tsOf(v), shiftsByUserDate[`${v.userId}_${dateStr}`]);
+        groups[lateMin > 0 ? 'late' : 'ontime'].add(v.userId);
+    });
+    Object.entries(currentStatusMap).forEach(([uid, st]) => groups[st === 'เข้างาน' ? 'in' : 'out'].add(uid));
+    const suffix = `_${dateStr}`;
+    Object.entries(shiftsByUserDate).forEach(([key, detail]) => {
+        if (!key.endsWith(suffix)) return;
+        const uid = key.slice(0, -suffix.length);
+        const k = inferRosterShiftKey(detail);
+        if (!k || k === 'OFF' || k === 'LEAVE' || currentStatusMap[uid]) return;
+        const u = userOf(uid);
+        if (!u || u.status !== 'Approved') return;
+        groups.absent.add(uid);
+    });
+
+    const CHIPS = [
+        { k: 'ontime', label: 'มาตรงเวลา', icon: 'bi-check-circle' },
+        { k: 'late', label: 'สาย', icon: 'bi-clock-history' },
+        { k: 'absent', label: 'ยังไม่เข้า', icon: 'bi-person-dash' },
+        { k: 'in', label: 'ยังอยู่', icon: 'bi-door-open' },
+        { k: 'out', label: 'ออกแล้ว', icon: 'bi-box-arrow-right' }
+    ];
+    window.attSummaryGroups = groups;
+    window.attSummaryNameOf = nameOf;
+    if (attSummaryFilter && !groups[attSummaryFilter]) attSummaryFilter = null;
+    box.innerHTML = CHIPS.map(c => `<button type="button" class="att-chip att-chip-${c.k}${attSummaryFilter === c.k ? ' active' : ''}"
+        aria-pressed="${attSummaryFilter === c.k}" onclick="toggleAttSummary('${c.k}')"
+        aria-label="${c.label} ${groups[c.k].size} คน"><i class="bi ${c.icon}" aria-hidden="true"></i> ${c.label} <b>${groups[c.k].size}</b></button>`).join('');
+    applyAttSummaryFilter();
+    if (namesBox && !attSummaryFilter) namesBox.hidden = true;
+}
+
+function applyAttSummaryFilter() {
+    const namesBox = document.getElementById('attSummaryNames');
+    const rows = document.querySelectorAll('#tableBody tr[data-uid]');
+    const set = attSummaryFilter ? window.attSummaryGroups?.[attSummaryFilter] : null;
+    rows.forEach(r => { r.hidden = !!set && !set.has(r.dataset.uid); });
+    if (!namesBox) return;
+    if (!set) { namesBox.hidden = true; namesBox.innerHTML = ''; return; }
+    const names = [...set].map(uid => window.attSummaryNameOf(uid)).sort((a, b) => a.localeCompare(b, 'th'));
+    namesBox.innerHTML = names.length
+        ? names.map(n => `<span class="att-name">${esc(n)}</span>`).join('')
+        : '<span class="text-muted">ไม่มีรายชื่อ</span>';
+    namesBox.hidden = false;
+}
+
+window.toggleAttSummary = (k) => {
+    attSummaryFilter = attSummaryFilter === k ? null : k;
+    document.querySelectorAll('#attSummary .att-chip').forEach(b => {
+        const on = b.classList.contains(`att-chip-${attSummaryFilter}`);
+        b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    applyAttSummaryFilter();
 };
 
 // ── v4.01 (owner pick A + B): the attendance day as a timeline, the month as a calendar of faces ──────────────────────────
@@ -2075,6 +2220,9 @@ function loadInitialData() {
     loadData();
     loadUsersList();
     loadPendingUsers();
+    // v4.02: count pending leave at start too, so the รออนุมัติ card and the
+    // group badges show the full number before the เวร & ลา tab is opened.
+    loadLeaveRequests();
 }
 
 window.updLeave = async (id, st) => {

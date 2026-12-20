@@ -17,7 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <link rel="stylesheet" href="admin.css?v=4.01">
+    <link rel="stylesheet" href="admin.css?v=4.02">
 </head>
 
 <body>
@@ -45,18 +45,15 @@
                         Admin</span></h5>
             </div>
 
-                <!-- Tabs live in the top bar now. Only the open tab spells out its name; the
-                     rest stay as icons with the name on hover, which keeps seven of them and
-                     the account controls on one line. -->
-                <ul class="nav nav-tabs topbar-tabs" id="mainTab" role="tablist">
-                    <li class="nav-item"><a class="nav-link active" title="เวลาเข้า-ออก" onclick="switchTab('attendance')"><i class="bi bi-clock"></i><span>เวลาเข้า-ออก</span></a></li>
-                    <li class="nav-item"><a class="nav-link" title="จัดการเวร & การลา" onclick="switchTab('manage')"><i class="bi bi-calendar-check"></i><span>จัดการเวร & การลา</span></a></li>
-                    <li class="nav-item"><a class="nav-link" title="รายงาน & ปฏิทิน" onclick="switchTab('report')"><i class="bi bi-graph-up"></i><span>รายงาน & ปฏิทิน</span></a></li>
-                    <li class="nav-item"><a class="nav-link" title="พนักงาน" onclick="switchTab('users')"><i class="bi bi-person-gear"></i><span>พนักงาน</span></a></li>
-                    <li class="nav-item"><a class="nav-link" title="fair·ness" onclick="switchTab('fairness')"><i class="bi bi-shield-check"></i><span>fair·ness</span></a></li>
-                    <li class="nav-item"><a class="nav-link" title="ผลแบบสำรวจ" onclick="switchTab('survey')"><i class="bi bi-clipboard-data"></i><span>ผลแบบสำรวจ</span></a></li>
-                    <li class="nav-item"><a class="nav-link" title="แบบประเมิน" onclick="switchTab('eval')"><i class="bi bi-journal-check"></i><span>แบบประเมิน</span></a></li>
-                </ul>
+                <!-- v4.02: four groups with their names always visible. The seven pages
+                     now sit under the groups; #subTabBar (below the top bar) picks the page
+                     inside a group and hides itself when the group has only one page. -->
+                <div class="topbar-tabs" id="mainTab" role="tablist" aria-label="เมนูหลัก">
+                    <button type="button" class="nav-link group-tab active" role="tab" aria-selected="true" data-group="daily" onclick="switchGroup('daily')"><i class="bi bi-clock" aria-hidden="true"></i><span>ประจำวัน</span></button>
+                    <button type="button" class="nav-link group-tab" role="tab" aria-selected="false" data-group="shift" onclick="switchGroup('shift')"><i class="bi bi-calendar-check" aria-hidden="true"></i><span>เวร &amp; ลา</span><span class="group-badge d-none" id="groupBadgeShift" aria-label="คำขอลารออนุมัติ"></span></button>
+                    <button type="button" class="nav-link group-tab" role="tab" aria-selected="false" data-group="people" onclick="switchGroup('people')"><i class="bi bi-people" aria-hidden="true"></i><span>บุคลากร</span><span class="group-badge d-none" id="groupBadgePeople" aria-label="สมาชิกใหม่รออนุมัติ"></span></button>
+                    <button type="button" class="nav-link group-tab" role="tab" aria-selected="false" data-group="reports" onclick="switchGroup('reports')"><i class="bi bi-graph-up" aria-hidden="true"></i><span>รายงาน</span></button>
+                </div>
 
             <div class="d-flex align-items-center gap-2 topbar-account">
                 <div class="dropdown">
@@ -75,7 +72,7 @@
                         </li>
                     </ul>
                 </div>
-                <span class="badge bg-light text-muted border" style="font-size:10px; font-weight:500;">v4.01</span>
+                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.02</span>
                 <div class="dropdown">
                     <button class="btn btn-light rounded-pill border d-flex align-items-center gap-2 px-3"
                         data-bs-toggle="dropdown"><img id="adminProfilePic" src="https://via.placeholder.com/30"
@@ -89,13 +86,17 @@
             </div>
         </nav>
 
+        <!-- Pages inside the open group. Filled by renderSubTabs() in admin.js. -->
+        <div class="sub-tab-bar px-4" id="subTabBar" role="tablist" aria-label="หน้าย่อย"></div>
+
         <div class="container-fluid px-4 py-4">
 
             <!-- Global Pastel Stats Cards -->
             <div class="row g-3 mb-4">
                 <div class="col-md-4 col-6">
                     <div class="card p-3 border-0 h-100 card-hover stat-card-glass stat-card-in"
-                        style="cursor:pointer; color: #065f46;"
+                        style="cursor:pointer; color: #065f46;" role="button" tabindex="0"
+                        aria-label="เข้างานวันนี้ กดเพื่อดูเวลาเข้า-ออก"
                         onclick="switchTab('attendance')">
                         <div class="d-flex justify-content-between align-items-start">
                             <div><small style="opacity: 0.8;">เข้างานวันนี้</small>
@@ -123,7 +124,8 @@
                                 style="max-width: 60%;"></div>
                         </div>
                         <div class="pending-queue mt-2 pt-2 border-top border-dark border-opacity-10"
-                            onclick="openLeaveRequests()" title="กดเพื่อดูและอนุมัติคำขอลา">
+                            onclick="openLeaveRequests()" title="กดเพื่อดูและอนุมัติคำขอลา"
+                            role="button" tabindex="0" aria-label="คำขอลารออนุมัติ กดเพื่อเปิด">
                             <i class="bi bi-calendar-x"></i>
                             <span class="pending-queue-label">คำขอลา</span>
                             <span class="fw-bold" id="statLeave">0</span>
@@ -134,7 +136,8 @@
                             </span>
                         </div>
                         <div class="pending-queue" onclick="openPendingModal()"
-                            title="กดเพื่อดูและอนุมัติสมาชิกใหม่">
+                            title="กดเพื่อดูและอนุมัติสมาชิกใหม่"
+                            role="button" tabindex="0" aria-label="สมาชิกใหม่รออนุมัติ กดเพื่อเปิด">
                             <i class="bi bi-person-plus"></i>
                             <span class="pending-queue-label">สมาชิกใหม่</span>
                             <span class="fw-bold" id="statNewUsers">0</span>
@@ -148,7 +151,8 @@
                 </div>
                 <div class="col-md-4 col-6">
                     <div class="card p-3 border-0 h-100 card-hover stat-card-glass stat-card-users"
-                        style="cursor:pointer; color: #1e3a8a;"
+                        style="cursor:pointer; color: #1e3a8a;" role="button" tabindex="0"
+                        aria-label="พนักงานทั้งหมด กดเพื่อดูรายชื่อ"
                         onclick="switchTab('users')">
                         <div class="d-flex justify-content-between align-items-start">
                             <div><small style="opacity: 0.8;">พนักงานทั้งหมด</small>
@@ -166,19 +170,20 @@
                     <div class="card-body">
                         <div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
                             <div class="input-group" style="width: 250px;">
-                                <button class="btn btn-outline-secondary" onclick="changeDate(-1)"><i
-                                        class="bi bi-chevron-left"></i></button>
+                                <button class="btn btn-outline-secondary att-nav-btn" onclick="changeDate(-1)" aria-label="วันก่อนหน้า" title="วันก่อนหน้า"><i
+                                        class="bi bi-chevron-left" aria-hidden="true"></i></button>
                                 <input type="date" id="filterDate" class="form-control text-center fw-bold"
-                                    onchange="loadData()">
-                                <button class="btn btn-outline-secondary" onclick="changeDate(1)"><i
-                                        class="bi bi-chevron-right"></i></button>
+                                    onchange="loadData()" aria-label="วันที่">
+                                <button class="btn btn-outline-secondary att-nav-btn" onclick="changeDate(1)" aria-label="วันถัดไป" title="วันถัดไป"><i
+                                        class="bi bi-chevron-right" aria-hidden="true"></i></button>
                             </div>
                             <button onclick="loadData()" class="btn btn-primary">ค้นหา</button>
-                            <!-- v4.01 (owner pick A + B): the same day as a list, a timeline (in → out per person), or the month as a calendar of faces -->
+                            <!-- v4.01 (owner pick A + B): the same day as a list, a timeline (in → out per person), or the month as a calendar of faces.
+                                 v4.02: each view now says its name next to the icon. -->
                             <div class="btn-group att-views" role="group" aria-label="มุมมอง">
-                                <button type="button" class="btn btn-outline-secondary active" data-v="list" onclick="setAttView('list')" title="รายการ"><i class="bi bi-list-ul"></i></button>
-                                <button type="button" class="btn btn-outline-secondary" data-v="day" onclick="setAttView('day')" title="เส้นเวลา เข้า → ออก"><i class="bi bi-bar-chart-steps"></i></button>
-                                <button type="button" class="btn btn-outline-secondary" data-v="month" onclick="setAttView('month')" title="ปฏิทินเดือน"><i class="bi bi-calendar3"></i></button>
+                                <button type="button" class="btn btn-outline-secondary active" data-v="list" onclick="setAttView('list')" title="รายการ"><i class="bi bi-list-ul" aria-hidden="true"></i><span class="att-view-label">รายการ</span></button>
+                                <button type="button" class="btn btn-outline-secondary" data-v="day" onclick="setAttView('day')" title="เส้นเวลา เข้า → ออก"><i class="bi bi-bar-chart-steps" aria-hidden="true"></i><span class="att-view-label">เส้นเวลา</span></button>
+                                <button type="button" class="btn btn-outline-secondary" data-v="month" onclick="setAttView('month')" title="ปฏิทินเดือน"><i class="bi bi-calendar3" aria-hidden="true"></i><span class="att-view-label">ปฏิทิน</span></button>
                             </div>
                             <div class="ms-auto d-flex gap-2">
                                 <button onclick="openManualEntry()" class="btn btn-outline-warning"
@@ -187,11 +192,16 @@
                                 </button>
                                 <button onclick="copyAttendanceSummary()" class="btn btn-outline-primary"
                                     title="คัดลอกสรุปเข้างานประจำวัน">
-                                    <i class="bi bi-clipboard-check"></i>
+                                    <i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>คัดลอกสรุป
                                 </button>
                                 <button onclick="exportCSV()" class="btn btn-outline-success">Export</button>
                             </div>
                         </div>
+                        <!-- v4.02: who is on time, late, not in yet, still in, gone home - at a glance.
+                             Filled by renderAttSummary() in admin.js after loadData(). A chip filters
+                             the table rows (data-status) and lists the names under the strip. -->
+                        <div id="attSummary" class="att-summary" aria-live="polite"></div>
+                        <div id="attSummaryNames" class="att-summary-names" hidden></div>
                         <div id="attDay" class="att-day" hidden></div>
                         <div id="attMonth" class="att-month" hidden></div>
                         <div id="attList" class="table-responsive">
@@ -404,12 +414,12 @@
                             <span class="rt-sep"></span>
 
                             <div id="nurseRosterPalette" class="roster-palette"></div>
-                            <button type="button" class="rt-btn" onclick="clearNurseRosterSelection()" title="ยกเลิกเลือกกะ">✖️</button>
+                            <button type="button" class="rt-btn" onclick="clearNurseRosterSelection()" title="ยกเลิกเลือกกะ" aria-label="ยกเลิกเลือกกะ">✖️</button>
 
                             <span class="rt-sep"></span>
 
                             <details class="rt-advanced">
-                                <summary title="จำนวนคนต่อกะ สำหรับจัดเวรอัตโนมัติ">⚙️</summary>
+                                <summary title="จำนวนคนต่อกะ สำหรับจัดเวรอัตโนมัติ" aria-label="ตั้งจำนวนคนต่อกะ">⚙️ <span class="rt-label">จำนวนคน</span></summary>
                                 <div class="rt-advanced-body">
                                     <label><span>☀️ วันธรรมดา ช/บ/ด</span>
                                         <span class="roster-mini-inputs">
@@ -430,12 +440,15 @@
 
                             <div class="rt-actions">
                                 <button type="button" class="rt-btn" onclick="openSpecialShift()" title="เวรพิเศษ / ลา — กะนอกแถบ, แยกประเภทลา, กำหนดเวลาเอง, วันที่นอกเดือนนี้">➕ เวรพิเศษ / ลา</button>
-                                <button type="button" class="rt-btn" onclick="autoFillNurseRoster()" title="จัดเวรอัตโนมัติ">🪄</button>
+                                <button type="button" class="rt-btn" onclick="autoFillNurseRoster()" title="จัดเวรอัตโนมัติ" aria-label="จัดเวรอัตโนมัติ">🪄 <span class="rt-label">จัดอัตโนมัติ</span></button>
                                 <button type="button" id="btnSaveRoster" class="rt-btn rt-save" onclick="saveNurseRosterDraft()" title="บันทึกตารางเวร">💾 <span id="rosterSaveLabel">บันทึก</span></button>
-                                <button type="button" class="rt-btn" onclick="exportNurseRosterCsv()" title="ส่งออก Excel">📊</button>
-                                <button type="button" class="rt-btn" onclick="window.printNurseRoster()" title="พิมพ์">🖨️</button>
+                                <button type="button" class="rt-btn" onclick="exportNurseRosterCsv()" title="ส่งออก Excel" aria-label="ส่งออก Excel">📊 <span class="rt-label">Excel</span></button>
+                                <button type="button" class="rt-btn" onclick="window.printNurseRoster()" title="พิมพ์" aria-label="พิมพ์">🖨️ <span class="rt-label">พิมพ์</span></button>
                             </div>
                         </div>
+                        <!-- v4.02: what every code in the grid means, OT and café shifts included.
+                             Built from ROSTER_ALL_SHIFTS by renderRosterLegend() in admin.js. -->
+                        <div id="rosterLegend" class="roster-legend" aria-label="คำอธิบายรหัสกะ"></div>
 
                         <div class="roster-tabs mb-3" role="tablist">
                             <button type="button" class="active" data-roster-panel="grid" onclick="switchNurseRosterPanel(this)">
@@ -1234,7 +1247,7 @@
         };
     </script>
 
-    <script type="module" src="admin.js?v=4.01"></script>
+    <script type="module" src="admin.js?v=4.02"></script>
 </body>
 
 </html>
