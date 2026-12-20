@@ -1336,3 +1336,93 @@ thead th {
   .att-mface { width: 18px; height: 18px; margin-left: -8px; }
   .att-mhead small, .att-stack em { display: none; }
 }
+
+/* ── v4.02 UI/UX phase 1 ───────────────────────────────────────────────────────────────────────── */
+
+/* 4 group tabs: every label stays visible (the old 7 icon-only tabs hid them).
+   The strip is a plain div now (no Bootstrap .nav), so it needs its own flex row. */
+.topbar-tabs { display: flex; align-items: center; gap: 4px; }
+.topbar-tabs .nav-link.group-tab { gap: 7px; padding: 8px 14px; font-size: 0.95rem; }
+.topbar-tabs .nav-link.group-tab span { display: inline; margin-left: 0; }
+.topbar-tabs .nav-link.group-tab .group-badge.d-none { display: none; }
+.group-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+    background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1;
+}
+.topbar-tabs .nav-link.active .group-badge { background: #fff; color: #b91c1c; }
+
+/* the pages inside a group */
+.sub-tab-bar {
+    display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+    padding-top: 10px; padding-bottom: 4px;
+}
+.sub-tab {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid #cbd5e1; background: #fff; color: #334155;
+    border-radius: 999px; padding: 6px 14px; font-size: 0.9rem; cursor: pointer;
+}
+.sub-tab:hover { background: #eef4fb; color: #0f172a; }
+.sub-tab.active { background: #1e3a8a; border-color: #1e3a8a; color: #fff; font-weight: 600; }
+
+/* one-line summary of the day above the attendance table */
+.att-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.att-summary:empty { display: none; }
+.att-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid #cbd5e1; background: #fff; color: #334155;
+    border-radius: 999px; padding: 5px 12px; font-size: 0.88rem; cursor: pointer;
+}
+.att-chip b { font-size: 0.95rem; }
+.att-chip:hover { background: #f1f5f9; }
+.att-chip-ontime i { color: #15803d; }
+.att-chip-late i { color: #b45309; }
+.att-chip-absent i { color: #b91c1c; }
+.att-chip-in i { color: #0369a1; }
+.att-chip-out i { color: #475569; }
+.att-chip.active { background: #1e3a8a; border-color: #1e3a8a; color: #fff; }
+.att-chip.active i { color: #fff; }
+.att-summary-names {
+    display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 12px;
+    padding: 8px 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px;
+}
+.att-summary-names[hidden] { display: none; }
+.att-name { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px 8px; font-size: 0.85rem; }
+
+/* full key of every roster code, incl. ควบกะ and CAFE */
+.roster-legend {
+    display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 4px;
+    font-size: 0.82rem; color: #334155;
+}
+.roster-legend-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.roster-legend-title { font-weight: 700; color: #1e293b; }
+.roster-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.roster-legend-code {
+    display: inline-block; min-width: 26px; padding: 1px 5px; border-radius: 5px;
+    text-align: center; font-weight: 700; border: 1px solid rgba(0, 0, 0, .12);
+}
+
+.rt-label, .att-view-label { margin-left: 4px; }
+.row-act { white-space: nowrap; }
+.row-act-label { margin-left: 2px; font-size: 0.8rem; }
+.version-badge { color: #475569 !important; }
+
+/* a clear ring around whatever the keyboard is on */
+:focus-visible {
+    outline: 3px solid #2f6bff !important;
+    outline-offset: 2px;
+}
+[role="button"][tabindex="0"] { cursor: pointer; }
+
+/* tablets and touch: fingers need ~44 px targets */
+@media (pointer: coarse), (max-width: 1024px) {
+    .rt-btn, .row-act, .att-views .btn, .att-nav-btn, .pending-queue,
+    .topbar-tabs .nav-link.group-tab, .sub-tab, .att-chip {
+        min-height: 44px;
+    }
+    .row-act, .att-nav-btn { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (max-width: 820px) {
+    /* icons only on tablets so the table fits; aria-label still names each button */
+    .att-view-label, .rt-label, .row-act-label { display: none; }
+}
