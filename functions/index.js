@@ -8,6 +8,8 @@
  * matched against request.auth.uid in firestore.rules.
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 
 admin.initializeApp();
@@ -51,4 +53,40 @@ exports.lineLogin = onCall({ region: REGION, cors: true }, async (request) => {
 
     const token = await admin.auth().createCustomToken(lineUserId, { provider: 'line' });
     return { token };
+});
+
+/**
+ * Weekly CAFE hours email - every Monday 08:00 Thai time, covering Monday 00:00 to
+ * Sunday 23:59 of the week before. Reads Firestore only; never writes.
+ *
+ * This repo is public, so the sender, the recipient and the Gmail App Password live in
+ * Secret Manager only (see README "สรุปชั่วโมง CAFE รายสัปดาห์" for the setup commands).
+ * Set CAFE_REPORT_DRY_RUN=true in functions/.env to build the email and log a summary
+ * without sending it.
+ */
+const CAFE_REPORT_FROM = defineSecret('CAFE_REPORT_FROM');
+const CAFE_REPORT_TO = defineSecret('CAFE_REPORT_TO');
+const CAFE_REPORT_GMAIL_APP_PASSWORD = defineSecret('CAFE_REPORT_GMAIL_APP_PASSWORD');
+
+exports.weeklyCafeReport = onSchedule({
+    schedule: 'every monday 08:00',
+    timeZone: 'Asia/Bangkok',
+    region: REGION,
+    secrets: [CAFE_REPORT_FROM, CAFE_REPORT_TO, CAFE_REPORT_GMAIL_APP_PASSWORD],
+    timeoutSeconds: 120,
+    memory: '256MiB',
+    retryCount: 1
+}, async () => {
+    const { runWeeklyCafeReport } = require('./cafe-report/run');
+    const dryRun = String(process.env.CAFE_REPORT_DRY_RUN || '').toLowerCase() === 'true';
+    await runWeeklyCafeReport({
+        db: admin.firestore(),
+        now: new Date(),
+        dryRun,
+        mail: dryRun ? undefined : {
+            from: CAFE_REPORT_FROM.value(),
+            to: CAFE_REPORT_TO.value(),
+            appPassword: CAFE_REPORT_GMAIL_APP_PASSWORD.value()
+        }
+    });
 });

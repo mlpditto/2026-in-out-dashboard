@@ -21,3 +21,5 @@ Thumbs.db
 # Emulator logs
 *-debug.log
 functions/node_modules/
+# CAFE weekly report dry-run output
+functions/dry-run-out/

@@ -2,12 +2,17 @@
   "name": "in-out-dashboard-functions",
   "description": "Cloud Functions for the MLP in-out dashboard",
   "main": "index.js",
+  "scripts": {
+    "test": "node --test test/cafe-report.test.js",
+    "report:dry-run": "node scripts/cafe-report-dry-run.js"
+  },
   "engines": {
     "node": "22"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2",
-    "firebase-functions": "^6.3.0"
+    "firebase-functions": "^6.3.0",
+    "nodemailer": "^10.6.8"
   },
   "private": true
 }
