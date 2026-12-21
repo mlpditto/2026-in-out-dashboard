@@ -1426,3 +1426,116 @@ thead th {
     /* icons only on tablets so the table fits; aria-label still names each button */
     .att-view-label, .rt-label, .row-act-label { display: none; }
 }
+/* ── v4.03 roster: less sideways scrolling ────────────────────────────────────────────────── */
+/* The role moved under the name (one sticky column instead of two), the number and day
+   columns got narrower, the name stays in view while the days scroll, and the days of
+   this month that are already over can be folded away. */
+.nurse-roster-table th,
+.nurse-roster-table td { min-width: 34px; }
+
+.nurse-roster-table .roster-sticky {
+    position: sticky;
+    left: 0;
+    min-width: 36px;
+    width: 36px;
+}
+.nurse-roster-table thead .roster-sticky { z-index: 7; min-width: 36px; }
+.nurse-roster-table tbody .roster-sticky { z-index: 3; }
+
+.nurse-roster-table .roster-name-col,
+.nurse-roster-table thead .roster-name-col {
+    left: 36px;
+    min-width: 200px;
+    width: 200px;
+    max-width: 200px;
+    box-shadow: 4px 0 6px -4px rgba(15, 23, 42, 0.25);
+}
+.nurse-roster-table tbody .roster-name-col { padding: 2px 8px; }
+
+.roster-name-stack {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    line-height: 1.2;
+}
+.roster-name-stack > span { max-width: 100%; }
+
+.nurse-roster-table .roster-name-stack .roster-role-badge {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 0;
+    padding: 1px 8px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.nurse-roster-table .roster-name-stack .roster-role-badge:focus-visible {
+    outline: 2px solid #0e7490;
+    outline-offset: 1px;
+}
+
+.nurse-roster-table .roster-total { min-width: 38px; }
+
+/* today's column, so the eye lands on it */
+.nurse-roster-table thead th.day-today {
+    background: #0e7490 !important;
+    box-shadow: inset 0 -3px 0 #fde68a;
+}
+
+/* past days, when shown, read a little quieter than the days still to plan */
+.nurse-roster-table tbody td.roster-past { filter: saturate(0.6); opacity: 0.85; }
+.nurse-roster-table.hide-past .roster-past { display: none; }
+
+.roster-grid-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 8px;
+}
+.roster-grid-tools:empty { display: none; }
+
+.roster-past-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.roster-past-toggle:hover { background: #f1f5f9; }
+.roster-past-toggle[aria-pressed="true"] { background: #ecfeff; border-color: #67e8f9; color: #155e75; }
+.roster-past-note { font-size: 0.75rem; color: #64748b; }
+
+@media (pointer: coarse), (max-width: 1024px) {
+    .roster-past-toggle { min-height: 44px; }
+}
+
+@media (max-width: 576px) {
+    .nurse-roster-table .roster-name-col,
+    .nurse-roster-table thead .roster-name-col {
+        min-width: 132px;
+        width: 132px;
+        max-width: 132px;
+    }
+    .nurse-roster-table tbody .roster-name-col .rounded-circle { display: none; }
+    .nurse-roster-table th,
+    .nurse-roster-table td { min-width: 32px; }
+}
+
+@media print {
+    .nurse-roster-table.hide-past .roster-past { display: table-cell !important; }
+    .nurse-roster-table tbody td.roster-past { filter: none; opacity: 1; }
+    .roster-grid-tools { display: none; }
+}
