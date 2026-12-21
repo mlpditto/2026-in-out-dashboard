@@ -649,6 +649,12 @@ function roleLabelForUser(u) {
     return clean;
 }
 
+// v4.03: show/hide the days of this month that have already passed. The choice is kept
+// per browser, like the attendance view.
+let rosterHidePast = (() => { try { return localStorage.getItem('rosterHidePast') !== '0'; } catch (_) { return true; } })();
+let rosterScrolledFor = '';
+const TH_MONTH_SHORT_ROSTER = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
 function renderNurseRoster() {
     initNurseRosterControls();
     syncRosterMonthFromLegacy();
@@ -663,20 +669,33 @@ function renderNurseRoster() {
 
     nurseRosterViewKey = `${year}-${month}`;
     document.getElementById('rosterDayCount').innerText = days;
+
+    // v4.03: in the current month the days before today can be folded away, so the grid
+    // opens on what still needs planning instead of a long sideways scroll. Totals still
+    // count the whole month, and printing always shows every day.
+    const today = rosterTodayStart();
+    const isThisMonth = today.getFullYear() === year && today.getMonth() === month;
+    const pastDays = isThisMonth ? today.getDate() - 1 : 0;
+    const hidePast = rosterHidePast && pastDays > 0;
+    const dayClass = (day, dow) => [
+        dow === 0 || dow === 6 ? 'day-weekend' : '',
+        day <= pastDays ? 'roster-past' : '',
+        isThisMonth && day === pastDays + 1 ? 'day-today' : '',
+    ].filter(Boolean).join(' ');
+    document.querySelector('.nurse-roster-table')?.classList.toggle('hide-past', hidePast);
+    renderRosterGridTools(pastDays, hidePast, month);
+
     head.innerHTML = `<tr>
         <th class="roster-sticky">ที่</th>
-        <th class="roster-sticky roster-name-col">ชื่อ-นามสกุล</th>
-        <th class="roster-sticky roster-role-col">ตำแหน่ง</th>
+        <th class="roster-sticky roster-name-col">พนักงาน · ตำแหน่ง</th>
         ${Array.from({ length: days }, (_, i) => {
             const day = i + 1;
             const dt = new Date(year, month, day);
-            const isWeekend = dt.getDay() === 0 || dt.getDay() === 6;
-            return `<th class="${isWeekend ? 'day-weekend' : ''}"><div>${day}</div><small>${TH_DAY_SHORT[dt.getDay()]}</small></th>`;
+            return `<th class="${dayClass(day, dt.getDay())}"><div>${day}</div><small>${TH_DAY_SHORT[dt.getDay()]}</small></th>`;
         }).join('')}
-        <th>ช<br><small>รวม</small></th><th>บ10<br><small>รวม</small></th><th>บ10+<br><small>รวม</small></th><th>บ11<br><small>รวม</small></th><th>ด<br><small>รวม</small></th><th>OT<br><small>รวม</small></th><th>O<br><small>รวม</small></th>
+        <th class="roster-total">ช<br><small>รวม</small></th><th class="roster-total">บ10<br><small>รวม</small></th><th class="roster-total">บ10+<br><small>รวม</small></th><th class="roster-total">บ11<br><small>รวม</small></th><th class="roster-total">ด<br><small>รวม</small></th><th class="roster-total">OT<br><small>รวม</small></th><th class="roster-total">O<br><small>รวม</small></th>
     </tr>`;
 
-    const today = rosterTodayStart();
     body.innerHTML = users.map((u, index) => {
         let m = 0, e = 0, e10p = 0, e11 = 0, n = 0, ot = 0, off = 0;
         const cells = Array.from({ length: days }, (_, i) => {
@@ -695,7 +714,8 @@ function renderNurseRoster() {
             if (shiftKey === 'OFF') off++;
             const style = shift ? `background:${shift.color};color:${shift.text}` : '';
             const isDraft = nurseRosterDraft.has(docKey);
-            return `<td class="roster-cell${isDraft ? ' is-draft' : ''}" style="${style}" title="${esc(cell.detail || shift?.detail || '')}"
+            const isPast = i + 1 <= pastDays;
+            return `<td class="roster-cell${isDraft ? ' is-draft' : ''}${isPast ? ' roster-past' : ''}" style="${style}" title="${esc(cell.detail || shift?.detail || '')}"
                 onclick="setNurseRosterCell('${u.id}', '${date}')">${shift?.label || ''}</td>`;
         }).join('');
         const role = roleLabelForUser(u);
@@ -707,17 +727,57 @@ function renderNurseRoster() {
             <td class="roster-sticky roster-name-col fw-semibold">
                 <div class="d-flex align-items-center gap-2">
                     ${profileImgHtml}
-                    <span class="text-truncate" style="max-width:140px;" title="${esc(u.name || u.displayName || 'ไม่ทราบชื่อ')}${active ? '' : ' — อยู่ในกลุ่ม Archive (พ้นสภาพแล้ว)'}">${esc(u.name || u.displayName || 'ไม่ทราบชื่อ')}</span>
+                    <div class="roster-name-stack">
+                        <span class="text-truncate d-block" title="${esc(u.name || u.displayName || 'ไม่ทราบชื่อ')}${active ? '' : ' — อยู่ในกลุ่ม Archive (พ้นสภาพแล้ว)'}">${esc(u.name || u.displayName || 'ไม่ทราบชื่อ')}</span>
+                        <button type="button" class="roster-role-badge" style="background:${color}" onclick="editUserRoleDirectly('${u.id}')" title="คลิกเพื่อแก้ไขตำแหน่ง" aria-label="ตำแหน่ง ${esc(role)} กดเพื่อแก้ไข">${esc(role)}</button>
+                    </div>
                 </div>
             </td>
-            <td class="roster-sticky roster-role-col cursor-pointer" onclick="editUserRoleDirectly('${u.id}')" title="คลิกเพื่อแก้ไขตำแหน่ง"><span class="roster-role-badge" style="background:${color}">${esc(role)}</span></td>
             ${cells}
             <td class="fw-bold text-primary">${m}</td><td class="fw-bold text-primary">${e}</td><td class="fw-bold text-primary">${e10p}</td><td class="fw-bold text-primary">${e11}</td><td class="fw-bold text-primary">${n}</td><td class="fw-bold text-danger">${ot}</td><td class="fw-bold text-muted">${off}</td>
         </tr>`;
-    }).join('') || `<tr><td colspan="${days + 10}" class="text-center text-muted py-4">ยังไม่มีข้อมูลพนักงานสำหรับจัดตารางเวร</td></tr>`;
+    }).join('') || `<tr><td colspan="${days + 9}" class="text-center text-muted py-4">ยังไม่มีข้อมูลพนักงานสำหรับจัดตารางเวร</td></tr>`;
 
     renderNurseRosterSummary();
     updateRosterSaveBadge();
+    scrollRosterToToday(isThisMonth && !hidePast);
+}
+
+function renderRosterGridTools(pastDays, hidePast, month) {
+    const box = document.getElementById('rosterGridTools');
+    if (!box) return;
+    if (!pastDays) { box.innerHTML = ''; return; }
+    const range = pastDays === 1 ? `1 ${TH_MONTH_SHORT_ROSTER[month]}` : `1–${pastDays} ${TH_MONTH_SHORT_ROSTER[month]}`;
+    box.innerHTML = `
+        <button type="button" class="roster-past-toggle" aria-pressed="${hidePast}" onclick="toggleRosterPastDays()">
+            <i class="bi ${hidePast ? 'bi-eye' : 'bi-eye-slash'}"></i>
+            ${hidePast ? `แสดงวันที่ผ่านมา (${range})` : `ซ่อนวันที่ผ่านมา (${range})`}
+        </button>
+        <span class="roster-past-note">${hidePast ? `ซ่อนอยู่ ${pastDays} วัน · ยอดรวมยังนับทั้งเดือน` : 'แสดงครบทั้งเดือน'}</span>`;
+}
+
+window.toggleRosterPastDays = () => {
+    rosterHidePast = !rosterHidePast;
+    try { localStorage.setItem('rosterHidePast', rosterHidePast ? '1' : '0'); } catch (_) { /* private mode */ }
+    rosterScrolledFor = '';
+    renderNurseRoster();
+};
+
+// With every day shown, open the grid at today rather than at the 1st - once per month
+// view, so painting a cell does not jump the scroll back.
+function scrollRosterToToday(should) {
+    const shell = document.querySelector('.roster-table-shell');
+    if (!shell) return;
+    // The grey "scroll sideways" bar under the grid only makes sense when it can scroll.
+    const hint = document.querySelector('.roster-scroll-hint');
+    if (hint && shell.offsetParent) hint.style.visibility = shell.scrollWidth > shell.clientWidth + 1 ? '' : 'hidden';
+    if (!should) { if (rosterScrolledFor !== nurseRosterViewKey) { shell.scrollLeft = 0; rosterScrolledFor = nurseRosterViewKey; } return; }
+    if (rosterScrolledFor === nurseRosterViewKey) return;
+    const todayTh = shell.querySelector('thead th.day-today');
+    const nameTh = shell.querySelector('thead th.roster-name-col');
+    if (!todayTh || !nameTh) return;
+    rosterScrolledFor = nurseRosterViewKey;
+    shell.scrollLeft = Math.max(0, todayTh.offsetLeft - (nameTh.offsetLeft + nameTh.offsetWidth) - todayTh.offsetWidth);
 }
 
 // Keeps the save button honest about how much is still only in memory.
@@ -1196,6 +1256,12 @@ window.loadLeaveRequests = async () => {
             return { id: d.id, ...data };
         });
 
+        // v4.03: past leave with no attendance at all is approved automatically.
+        await autoApprovePastLeave(docs);
+        docs.forEach(v => {
+            if (v.status === 'Pending' && autoLeaveApproved.has(v.id)) { v.status = 'Approved'; v.autoApproved = true; }
+        });
+
         // Sort locally
         docs.sort((a, b) => {
             const tA = a.requestedAt || a.timestamp || { seconds: 0 };
@@ -1304,7 +1370,9 @@ window.loadLeaveRequests = async () => {
                  </tr>`;
             } else {
                 let statusBadge = `<span class="badge bg-secondary">${v.status}</span>`;
-                if (v.status === 'Approved') statusBadge = `<span class="badge bg-success">อนุมัติแล้ว</span>`;
+                if (v.status === 'Approved') statusBadge = v.autoApproved
+                    ? `<span class="badge bg-success" title="วันลาผ่านไปแล้วและไม่มีบันทึกเข้างาน ระบบจึงอนุมัติให้">อนุมัติอัตโนมัติ</span>`
+                    : `<span class="badge bg-success">อนุมัติแล้ว</span>`;
                 if (v.status === 'Rejected') statusBadge = `<span class="badge bg-danger">ไม่อนุมัติ</span>`;
 
                 const rowHtml = `<tr>
@@ -2232,37 +2300,7 @@ window.updLeave = async (id, st) => {
         if (st === 'Approved') {
             const leaveDoc = await getDoc(doc(db, "leave_requests", id));
             if (!leaveDoc.exists()) return;
-            const v = leaveDoc.data();
-
-            const uid = v.userId;
-            const nm = v.name;
-            const s = v.startDate;
-            const e = v.endDate;
-            const tp = v.type || v.leaveType || '';
-            const rs = v.reason || '';
-            const ln = v.attachLink || '';
-
-            let c = new Date(s), end = new Date(e);
-            const lt = tp.toLowerCase();
-            let emoji = '🛑';
-            if (lt.includes('ป่วย')) emoji = '🤒';
-            else if (lt.includes('พักผ่อน') || lt.includes('พักร้อน')) emoji = '🌴';
-            else if (lt.includes('กิจ')) emoji = '📋';
-            else if (lt.includes('คลอด')) emoji = '👶';
-            else if (lt.includes('บวช')) emoji = '🙏';
-            else if (lt.includes('เวร') || lt.includes('ปฏิบัติงาน') || lt.includes('schedule')) emoji = '🕒';
-
-            const cleanType = tp.replace(/🤒|🌴|📋|👶|🙏|🕒|🛑|🚫|🏖️|💼|⏰|☀️|🕛|🕙|⚙️/g, '').trim();
-            const finalShiftDetail = `${emoji} ${cleanType}`;
-
-            while (c <= end) {
-                let ds = c.toLocaleDateString('sv');
-                await setDoc(doc(db, "schedules", `${uid}_${ds}`), {
-                    userId: uid, name: nm, date: ds, shiftDetail: finalShiftDetail,
-                    reason: rs || cleanType, attachLink: ln || '', startDate: s, endDate: e
-                });
-                c.setDate(c.getDate() + 1);
-            }
+            await writeLeaveSchedules(leaveDoc.data());
         }
 
         Toast.fire({ icon: 'success', title: 'เรียบร้อย' });
@@ -2271,6 +2309,111 @@ window.updLeave = async (id, st) => {
         Swal.fire('Error', err.message, 'error');
     }
 };
+
+// Put an approved leave on the roster: one schedules/{uid}_{date} doc per day.
+// Shared by the approve button and the auto approval of past leave.
+async function writeLeaveSchedules(v) {
+    const uid = v.userId;
+    const nm = v.name;
+    const s = v.startDate;
+    const e = v.endDate;
+    const tp = v.type || v.leaveType || '';
+    const rs = v.reason || '';
+    const ln = v.attachLink || '';
+
+    let c = new Date(s), end = new Date(e);
+    const lt = tp.toLowerCase();
+    let emoji = '🛑';
+    if (lt.includes('ป่วย')) emoji = '🤒';
+    else if (lt.includes('พักผ่อน') || lt.includes('พักร้อน')) emoji = '🌴';
+    else if (lt.includes('กิจ')) emoji = '📋';
+    else if (lt.includes('คลอด')) emoji = '👶';
+    else if (lt.includes('บวช')) emoji = '🙏';
+    else if (lt.includes('เวร') || lt.includes('ปฏิบัติงาน') || lt.includes('schedule')) emoji = '🕒';
+
+    const cleanType = tp.replace(/🤒|🌴|📋|👶|🙏|🕒|🛑|🚫|🏖️|💼|⏰|☀️|🕛|🕙|⚙️/g, '').trim();
+    const finalShiftDetail = `${emoji} ${cleanType}`;
+
+    while (c <= end) {
+        let ds = c.toLocaleDateString('sv');
+        await setDoc(doc(db, "schedules", `${uid}_${ds}`), {
+            userId: uid, name: nm, date: ds, shiftDetail: finalShiftDetail,
+            reason: rs || cleanType, attachLink: ln || '', startDate: s, endDate: e
+        });
+        c.setDate(c.getDate() + 1);
+    }
+}
+
+// v4.03: leave that is already over, and the person really did not come in on any of
+// those days (no clock in or out at all), counts as approved without waiting for the
+// admin. If there is even one attendance record in the range the request stays
+// Pending, because then somebody has to look at it. Work schedule notices are left
+// alone. Runs inside loadLeaveRequests and changes the docs list in place.
+const autoLeaveChecked = new Set();
+const autoLeaveApproved = new Set();
+let autoLeaveRunning = null;
+
+function isScheduleLeaveType(t) {
+    const lt = String(t || '').toLowerCase();
+    return lt.includes('เวร') || lt.includes('ปฏิบัติงาน') || lt.includes('schedule');
+}
+
+async function autoApprovePastLeave(docs) {
+    if (autoLeaveRunning) return autoLeaveRunning;
+    autoLeaveRunning = (async () => {
+        const todayStr = new Date().toLocaleDateString('sv');
+        const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+        const due = docs.filter(v =>
+            v.status === 'Pending' &&
+            !autoLeaveChecked.has(v.id) &&
+            v.userId && isDay(v.startDate) && isDay(v.endDate) &&
+            v.startDate <= v.endDate && v.endDate < todayStr &&
+            !isScheduleLeaveType(v.type || v.leaveType));
+        const approved = [];
+        for (const v of due) {
+            autoLeaveChecked.add(v.id);
+            try {
+                const from = new Date(`${v.startDate}T00:00:00`);
+                const to = new Date(`${v.endDate}T23:59:59.999`);
+                const att = await getDocs(query(
+                    collection(db, "attendance"),
+                    where("userId", "==", v.userId),
+                    where("timestamp", ">=", from),
+                    where("timestamp", "<=", to),
+                    orderBy("timestamp")
+                ));
+                if (!att.empty) continue; // they came in: leave it for the admin
+
+                // Re-read first, so a request that was just edited, approved or
+                // rejected in another tab is not overwritten.
+                const ref = doc(db, "leave_requests", v.id);
+                const fresh = await getDoc(ref);
+                if (!fresh.exists()) continue;
+                const cur = fresh.data();
+                if (cur.status !== 'Pending' || cur.startDate !== v.startDate || cur.endDate !== v.endDate) continue;
+
+                await updateDoc(ref, {
+                    status: 'Approved',
+                    autoApproved: true,
+                    autoApprovedAt: new Date(),
+                    autoApprovedReason: 'no-attendance'
+                });
+                await writeLeaveSchedules(cur);
+                v.status = 'Approved';
+                v.autoApproved = true;
+                autoLeaveApproved.add(v.id);
+                approved.push(v);
+            } catch (err) {
+                console.warn('auto approve leave skipped', v.id, err);
+            }
+        }
+        if (approved.length && typeof Toast !== 'undefined') {
+            Toast.fire({ icon: 'info', title: `อนุมัติอัตโนมัติ ${approved.length} รายการ (วันลาผ่านไปแล้ว ไม่มีบันทึกเข้างาน)` });
+        }
+        return approved;
+    })();
+    try { return await autoLeaveRunning; } finally { autoLeaveRunning = null; }
+}
 
 window.loadPendingUsers = async () => {
     try {
