@@ -2232,15 +2232,16 @@
             }
         }
 
-        // ---- v4.02: automatic clock-out counts at most 9 h a day ----
+        // ---- v4.02: automatic clock-out counts at most 9 h a day (CAFE) ----
         // The stamp is written as clock-in + what is left of the 9 h (never later than 23:00 of
         // that day), so every place that pairs เข้างาน/ออกงาน reads the same hours with no
         // extra rule: this page, the admin dashboard, its reports and the weekly CAFE email.
         const AUTO_OUT = { capMs: 9 * 3600e3, cutoffHour: 23, lookbackDays: 7 };
         const autoOut = { busy: false };
-        const isAutoOut = v => v.type === 'ออกงาน' && (v.auto === true || /\(Auto /.test(v.userAgent || ''));
+        // CAFE only for now (owner, 23 Dec 2026): the other departments keep the flat 23:00 stamp.
+        // Only CAFE records carry auto: true, so only they get the label.
+        const isAutoOut = v => v.type === 'ออกงาน' && v.auto === true;
         const fmtMinutes = m => m % 60 === 0 ? `${m / 60} ชม.` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`;
-        // records written before v4.02 carry no count: they were stamped 23:00 and stay as they are
         const autoOutLabel = v => 'ออกงานอัตโนมัติ' + (typeof v.autoDayMinutes === 'number' ? ` · นับ ${fmtMinutes(v.autoDayMinutes)}` : '');
 
         // doneMs = time already completed in earlier shifts of the same day
@@ -2274,7 +2275,7 @@
         // A clock-in from an earlier day that never got its clock-out (the page was not opened
         // again before midnight) used to stay open for good and earn no hours at all.
         async function closeForgottenShift(todayStart) {
-            if (autoOut.busy) return false;
+            if (!isCafeUser() || autoOut.busy) return false;
             autoOut.busy = true;
             try {
                 const from = new Date(todayStart.getTime() - AUTO_OUT.lookbackDays * 864e5);
@@ -2752,6 +2753,7 @@
         // The page is open after 23:00 with a shift still running: clock out for the person.
         // v4.02: the stamp is clock-in + up to 9 h for the day, not a flat 23:00.
         async function performAutoCheckout(clockInTime, doneMs) {
+            if (!isCafeUser()) return performAutoCheckoutLegacy(clockInTime);
             const plan = clockInTime && autoOutPlan(clockInTime, doneMs);
             if (!plan || autoOut.busy) return;
             autoOut.busy = true;
@@ -2782,6 +2784,41 @@
             }
             loadHistory(); // Reload UI
             loadWorkingHours();
+        }
+
+        // Every department except CAFE: unchanged from v4.01 - a flat 23:00 stamp.
+        async function performAutoCheckoutLegacy(clockInTime) {
+            // Calculate timestamp for Today 23:00:00
+            const autoTime = new Date();
+            autoTime.setHours(23, 0, 0, 0);
+            if (clockInTime && autoTime <= clockInTime) return; // never stamp before the clock-in
+
+            Swal.fire({
+                title: 'เลยเวลา 23:00 น.',
+                text: 'ระบบทำการบันทึก "ออกงาน" ให้โดยอัตโนมัติ (Timestamp 23:00)',
+                icon: 'info',
+                timer: 4000
+            });
+
+            // Get location if possible, else 0,0
+            let lat = 0, lng = 0;
+            try {
+                const pos = await new Promise((res, rej) => {
+                    navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 });
+                });
+                lat = pos.coords.latitude; lng = pos.coords.longitude;
+            } catch (e) { console.log('Auto-checkout GPS failed, using default'); }
+
+            try {
+                await addDoc(collection(db, "attendance"), {
+                    userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
+                    type: 'ออกงาน',
+                    timestamp: autoTime, // Force 23:00
+                    location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`,
+                    userAgent: 'Evaluate-System (Auto 23:00)'
+                });
+                loadHistory(); // Reload UI
+            } catch (e) { console.error("Auto Checkout Err", e); }
         }
 
         async function loadSchedule() {

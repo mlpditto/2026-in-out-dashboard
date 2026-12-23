@@ -1524,8 +1524,9 @@ function getClosestShift(inDate, outDate) {
 
 // LIFF v4.02: an automatic clock-out is stamped at clock-in + up to 9 h for the day (never
 // after 23:00), so the pairing below needs no extra rule. These two only label such rows.
-// Records from before v4.02 have no count: they were stamped 23:00 and are left as they are.
-const isAutoOut = v => v.type === 'ออกงาน' && (v.auto === true || /\(Auto /.test(v.userAgent || ''));
+// CAFE only for now: the other departments keep the flat 23:00 stamp, which carries no
+// auto flag and so gets no label.
+const isAutoOut = v => v.type === 'ออกงาน' && v.auto === true;
 const autoOutLabel = v => {
     const m = v.autoDayMinutes;
     if (typeof m !== 'number') return 'ออกงานอัตโนมัติ';
