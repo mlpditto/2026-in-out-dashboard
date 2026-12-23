@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.01</title>
+    <title>MLP Time Attendance v4.02</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -1183,7 +1183,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.01</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.02</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -2232,6 +2232,78 @@
             }
         }
 
+        // ---- v4.02: automatic clock-out counts at most 9 h a day ----
+        // The stamp is written as clock-in + what is left of the 9 h (never later than 23:00 of
+        // that day), so every place that pairs เข้างาน/ออกงาน reads the same hours with no
+        // extra rule: this page, the admin dashboard, its reports and the weekly CAFE email.
+        const AUTO_OUT = { capMs: 9 * 3600e3, cutoffHour: 23, lookbackDays: 7 };
+        const autoOut = { busy: false };
+        const isAutoOut = v => v.type === 'ออกงาน' && (v.auto === true || /\(Auto /.test(v.userAgent || ''));
+        const fmtMinutes = m => m % 60 === 0 ? `${m / 60} ชม.` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`;
+        // records written before v4.02 carry no count: they were stamped 23:00 and stay as they are
+        const autoOutLabel = v => 'ออกงานอัตโนมัติ' + (typeof v.autoDayMinutes === 'number' ? ` · นับ ${fmtMinutes(v.autoDayMinutes)}` : '');
+
+        // doneMs = time already completed in earlier shifts of the same day
+        function autoOutPlan(inAt, doneMs) {
+            const cutoff = new Date(inAt); cutoff.setHours(AUTO_OUT.cutoffHour, 0, 0, 0);
+            if (inAt >= cutoff) return null; // never stamp before the clock-in
+            // at least a minute, so the stamp always sorts after its clock-in
+            const left = Math.max(AUTO_OUT.capMs - (doneMs || 0), 60e3);
+            const at = new Date(Math.min(inAt.getTime() + left, cutoff.getTime()));
+            return { at, inAt, dayMs: (doneMs || 0) + (at - inAt) };
+        }
+
+        async function writeAutoOut(plan, trigger, loc) {
+            const rec = {
+                userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl || '', name: currentUser.name, empId: currentUser.empId || '', dept: currentUser.dept || '',
+                type: 'ออกงาน',
+                timestamp: plan.at,
+                auto: true,
+                autoTrigger: trigger, // 'cutoff' = page open after 23:00, 'next-open' = found on a later day
+                autoCapHours: AUTO_OUT.capMs / 3600e3,
+                autoDayMinutes: Math.round(plan.dayMs / 60000),
+                autoDetectedAt: new Date(),
+                userAgent: 'Evaluate-System (Auto 23:00)'
+            };
+            // no location on a stamp made a day later: the phone is not where the shift ended
+            if (loc) { rec.location = loc; rec.mapUrl = `http://maps.google.com/?q=${loc.lat},${loc.lng}`; }
+            await addDoc(collection(db, "attendance"), rec);
+            return rec;
+        }
+
+        // A clock-in from an earlier day that never got its clock-out (the page was not opened
+        // again before midnight) used to stay open for good and earn no hours at all.
+        async function closeForgottenShift(todayStart) {
+            if (autoOut.busy) return false;
+            autoOut.busy = true;
+            try {
+                const from = new Date(todayStart.getTime() - AUTO_OUT.lookbackDays * 864e5);
+                const snap = await getDocs(query(collection(db, "attendance"),
+                    where("userId", "==", currentUser.lineUserId),
+                    where("timestamp", ">=", from), where("timestamp", "<", todayStart), orderBy("timestamp")));
+                const rows = snap.docs.map(d => d.data()).filter(r => r.timestamp);
+                const last = rows[rows.length - 1];
+                if (!last || last.type !== 'เข้างาน') return false;
+                const inAt = last.timestamp.toDate();
+                const dayStart = new Date(inAt); dayStart.setHours(0, 0, 0, 0);
+                const done = summarizeToday(rows.filter(r => r.timestamp.toDate() >= dayStart)).doneMs;
+                const plan = autoOutPlan(inAt, done);
+                if (!plan) return false;
+                const rec = await writeAutoOut(plan, 'next-open', null);
+                Swal.fire({
+                    toast: true, position: 'top', icon: 'info', showConfirmButton: false, timer: 6000,
+                    title: `${inAt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} ไม่ได้ลงเวลาออกงาน`,
+                    text: `${autoOutLabel(rec)} (ถึง ${fmtHM(plan.at)})`
+                });
+                return true;
+            } catch (e) {
+                console.error('Auto clock-out (earlier day) failed', e);
+                return false;
+            } finally {
+                autoOut.busy = false;
+            }
+        }
+
         function k70Reset() {
             ['workStatusBanner', 'cafeSalesCard', 'dayDoneCard', 'outHint'].forEach(id => document.getElementById(id).classList.add('hidden'));
             const btnOut = document.getElementById('btnCheckOut');
@@ -2276,13 +2348,13 @@
 
         // today's logs (ascending) -> first in, last out, completed time, open clock-in
         function summarizeToday(logs) {
-            let firstIn = null, lastOut = null, openIn = null, doneMs = 0;
+            let firstIn = null, lastOut = null, openIn = null, doneMs = 0, lastOutRec = null;
             logs.forEach(r => {
                 const t = r.timestamp ? r.timestamp.toDate() : new Date();
                 if (r.type === 'เข้างาน') { if (!firstIn) firstIn = t; openIn = t; }
-                else if (r.type === 'ออกงาน') { lastOut = t; if (openIn) { doneMs += t - openIn; openIn = null; } }
+                else if (r.type === 'ออกงาน') { lastOut = t; lastOutRec = r; if (openIn) { doneMs += t - openIn; openIn = null; } }
             });
-            return { firstIn, lastOut, openIn, doneMs };
+            return { firstIn, lastOut, openIn, doneMs, autoOut: lastOutRec && isAutoOut(lastOutRec) ? lastOutRec : null };
         }
 
         function renderDayDone(sum) {
@@ -2301,6 +2373,7 @@
             card.innerHTML = `<div class="day-done">
                     <div class="day-done-title"><i class="bi bi-check-circle-fill me-1"></i> ลงเวลาครบแล้ววันนี้</div>
                     <div class="day-done-row"><span>${span}</span><span>${fmtDur(sum.doneMs)}</span></div>
+                    ${sum.autoOut ? `<div class="small text-muted mt-1" id="dayDoneAuto"><i class="bi bi-clock-history me-1"></i>${autoOutLabel(sum.autoOut)}</div>` : ''}
                     ${money}
                 </div>
                 <div class="day-done-more">ต้องเข้ากะเพิ่ม?
@@ -2526,6 +2599,9 @@
             const isDayOff = /หยุด/.test(shiftDetailToday) || /day\s*off/i.test(shiftDetailToday);
             const hasSchedule = !!schedToday && !isLeaveDay && !isDayOff;
 
+            // v4.02: close a shift left open on an earlier day (counted up to 9 h) before today is read
+            if (await closeForgottenShift(start)) loadWorkingHours();
+
             const q = query(collection(db, "attendance"), where("userId", "==", currentUser.lineUserId), where("timestamp", ">=", start), orderBy("timestamp"));
             const snap = await getDocs(q);
 
@@ -2606,7 +2682,7 @@
                     // clock-in - someone starting a late shift at 23:10 must not be closed at 23:00
                     const autoCutoff = new Date(now); autoCutoff.setHours(23, 0, 0, 0);
                     if (now.getHours() >= 23 && lastTimestamp < autoCutoff && diffHours >= 1) {
-                        await performAutoCheckout(lastTimestamp);
+                        await performAutoCheckout(lastTimestamp, today.doneMs);
                         return;
                     }
                 } else if (lastType === 'ออกงาน') {
@@ -2659,6 +2735,7 @@
                     if (s) salesLine = `<div class="text-muted" style="font-size:0.72rem; margin-left:1.6rem;">ส่งยอด ${fmtBaht(s.total)} ฿ (สด ${fmtBaht(s.cash)} / โอน ${fmtBaht(s.transfer)})</div>`;
                 }
                 // today's rows show at once; the rest of the month waits behind a toggle
+                if (isAutoOut(v)) salesLine += `<div class="text-muted hist-auto" style="font-size:0.72rem; margin-left:1.6rem;"><i class="bi bi-clock-history me-1"></i>${autoOutLabel(v)}</div>`;
                 historyRows.push(`<li class="history-item ${v.type === 'เข้างาน' ? 'in' : 'out'}${dObj >= start ? '' : ' hist-older hidden'}">
                     <div><div class="d-flex align-items-center gap-2"><i class="bi ${icon}"></i> <span class="fw-bold">${v.type} <small class="text-muted fw-normal ms-1">(${dateStr})</small></span></div>${salesLine}</div>
                     <span class="mono-font badge bg-light text-dark border">${timeStr}</span>
@@ -2672,38 +2749,39 @@
             list.innerHTML = historyRows.join('');
         }
 
-        async function performAutoCheckout(clockInTime) {
-            // Calculate timestamp for Today 23:00:00
-            const autoTime = new Date();
-            autoTime.setHours(23, 0, 0, 0);
-            if (clockInTime && autoTime <= clockInTime) return; // never stamp before the clock-in
-
-            Swal.fire({
-                title: 'เลยเวลา 23:00 น.',
-                text: 'ระบบทำการบันทึก "ออกงาน" ให้โดยอัตโนมัติ (Timestamp 23:00)',
-                icon: 'info',
-                timer: 4000
-            });
-
-            // Get location if possible, else 0,0
-            let lat = 0, lng = 0;
+        // The page is open after 23:00 with a shift still running: clock out for the person.
+        // v4.02: the stamp is clock-in + up to 9 h for the day, not a flat 23:00.
+        async function performAutoCheckout(clockInTime, doneMs) {
+            const plan = clockInTime && autoOutPlan(clockInTime, doneMs);
+            if (!plan || autoOut.busy) return;
+            autoOut.busy = true;
             try {
-                const pos = await new Promise((res, rej) => {
-                    navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 });
+                Swal.fire({
+                    title: 'เลยเวลา 23:00 น.',
+                    text: `ระบบลงเวลา "ออกงาน" ให้อัตโนมัติ นับเวลาทำงานวันนี้ ${fmtMinutes(Math.round(plan.dayMs / 60000))} (ถึง ${fmtHM(plan.at)})`,
+                    icon: 'info',
+                    timer: 4000
                 });
-                lat = pos.coords.latitude; lng = pos.coords.longitude;
-            } catch (e) { console.log('Auto-checkout GPS failed, using default'); }
 
-            try {
-                await addDoc(collection(db, "attendance"), {
-                    userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
-                    type: 'ออกงาน',
-                    timestamp: autoTime, // Force 23:00
-                    location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`,
-                    userAgent: 'Evaluate-System (Auto 23:00)'
-                });
-                loadHistory(); // Reload UI
-            } catch (e) { console.error("Auto Checkout Err", e); }
+                // Location if the phone gives one. Without it the record carries none: the old
+                // 0,0 fallback read as "out of radius" in the weekly CAFE report.
+                let loc = null;
+                try {
+                    const pos = await new Promise((res, rej) => {
+                        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 });
+                    });
+                    loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                } catch (e) { console.log('Auto-checkout GPS failed, saving without a location'); }
+
+                await writeAutoOut(plan, 'cutoff', loc);
+            } catch (e) {
+                console.error("Auto Checkout Err", e);
+                return;
+            } finally {
+                autoOut.busy = false;
+            }
+            loadHistory(); // Reload UI
+            loadWorkingHours();
         }
 
         async function loadSchedule() {
