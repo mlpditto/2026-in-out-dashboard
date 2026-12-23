@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.01</title>
+    <title>MLP Time Attendance v4.02</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -1183,7 +1183,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.01</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.02</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1246,6 +1246,9 @@
                         <div class="work-banner-sub">เวลาที่ผ่านไป</div>
                     </div>
                 </div>
+
+                <!-- v4.02: CAFE sales for a day the system clocked out (filled by renderBackfill) -->
+                <div id="cafeBackfillCard" class="cafe-sales hidden"></div>
 
                 <!-- K70: CAFE sales before clock-out (static markup so a reload of the
                      status does not wipe what was typed) -->
@@ -2232,6 +2235,218 @@
             }
         }
 
+        // ---- v4.02: automatic clock-out counts at most 9 h a day (CAFE) ----
+        // The stamp is written as clock-in + what is left of the 9 h (never later than 23:00 of
+        // that day), so every place that pairs เข้างาน/ออกงาน reads the same hours with no
+        // extra rule: this page, the admin dashboard, its reports and the weekly CAFE email.
+        const AUTO_OUT = { capMs: 9 * 3600e3, cutoffHour: 23, lookbackDays: 7 };
+        const autoOut = { busy: false };
+        // CAFE only for now (owner, 23 Dec 2026): the other departments keep the flat 23:00 stamp.
+        // Only CAFE records carry auto: true, so only they get the label.
+        const isAutoOut = v => v.type === 'ออกงาน' && v.auto === true;
+        const fmtMinutes = m => m % 60 === 0 ? `${m / 60} ชม.` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`;
+        const autoOutLabel = v => 'ออกงานอัตโนมัติ' + (typeof v.autoDayMinutes === 'number' ? ` · นับ ${fmtMinutes(v.autoDayMinutes)}` : '');
+
+        // doneMs = time already completed in earlier shifts of the same day
+        function autoOutPlan(inAt, doneMs) {
+            const cutoff = new Date(inAt); cutoff.setHours(AUTO_OUT.cutoffHour, 0, 0, 0);
+            if (inAt >= cutoff) return null; // never stamp before the clock-in
+            // at least a minute, so the stamp always sorts after its clock-in
+            const left = Math.max(AUTO_OUT.capMs - (doneMs || 0), 60e3);
+            const at = new Date(Math.min(inAt.getTime() + left, cutoff.getTime()));
+            return { at, inAt, dayMs: (doneMs || 0) + (at - inAt) };
+        }
+
+        async function writeAutoOut(plan, trigger, loc) {
+            const rec = {
+                userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl || '', name: currentUser.name, empId: currentUser.empId || '', dept: currentUser.dept || '',
+                type: 'ออกงาน',
+                timestamp: plan.at,
+                auto: true,
+                autoTrigger: trigger, // 'cutoff' = page open after 23:00, 'next-open' = found on a later day
+                autoCapHours: AUTO_OUT.capMs / 3600e3,
+                autoDayMinutes: Math.round(plan.dayMs / 60000),
+                autoDetectedAt: new Date(),
+                userAgent: 'Evaluate-System (Auto 23:00)'
+            };
+            // no location on a stamp made a day later: the phone is not where the shift ended
+            if (loc) { rec.location = loc; rec.mapUrl = `http://maps.google.com/?q=${loc.lat},${loc.lng}`; }
+            await addDoc(collection(db, "attendance"), rec);
+            return rec;
+        }
+
+        // A clock-in from an earlier day that never got its clock-out (the page was not opened
+        // again before midnight) used to stay open for good and earn no hours at all.
+        async function closeForgottenShift(todayStart) {
+            if (!isCafeUser() || autoOut.busy) return false;
+            autoOut.busy = true;
+            try {
+                const from = new Date(todayStart.getTime() - AUTO_OUT.lookbackDays * 864e5);
+                const snap = await getDocs(query(collection(db, "attendance"),
+                    where("userId", "==", currentUser.lineUserId),
+                    where("timestamp", ">=", from), where("timestamp", "<", todayStart), orderBy("timestamp")));
+                const rows = snap.docs.map(d => d.data()).filter(r => r.timestamp);
+                const last = rows[rows.length - 1];
+                if (!last || last.type !== 'เข้างาน') return false;
+                const inAt = last.timestamp.toDate();
+                const dayStart = new Date(inAt); dayStart.setHours(0, 0, 0, 0);
+                const done = summarizeToday(rows.filter(r => r.timestamp.toDate() >= dayStart)).doneMs;
+                const plan = autoOutPlan(inAt, done);
+                if (!plan) return false;
+                const rec = await writeAutoOut(plan, 'next-open', null);
+                Swal.fire({
+                    toast: true, position: 'top', icon: 'info', showConfirmButton: false, timer: 6000,
+                    title: `${inAt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} ไม่ได้ลงเวลาออกงาน`,
+                    text: `${autoOutLabel(rec)} (ถึง ${fmtHM(plan.at)})`
+                });
+                return true;
+            } catch (e) {
+                console.error('Auto clock-out (earlier day) failed', e);
+                return false;
+            } finally {
+                autoOut.busy = false;
+            }
+        }
+
+        // ---- v4.02: CAFE sales for a day the system clocked out ----
+        // An automatic clock-out carries no sales, so the next time the page opens the person
+        // is asked for that day's cash and transfer. cash_submissions has no read rule for
+        // staff, so "already sent" is remembered on this phone only (like today's sales).
+        const backfill = { day: null, pending: [], busy: false };
+        const backfillKey = () => `mlp.cafeBackfill.${currentUser.lineUserId}`;
+        function loadBackfillDone() { try { return JSON.parse(localStorage.getItem(backfillKey())) || {}; } catch (e) { return {}; } }
+        function saveBackfillDone(o) { try { localStorage.setItem(backfillKey(), JSON.stringify(o)); } catch (e) { console.warn('backfill log not saved', e); } }
+        const thaiDay = key => new Date(key + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+
+        async function refreshBackfill(todayStart) {
+            const card = document.getElementById('cafeBackfillCard');
+            if (!isCafeUser()) { card.classList.add('hidden'); return; }
+            try {
+                const from = new Date(todayStart.getTime() - AUTO_OUT.lookbackDays * 864e5);
+                const snap = await getDocs(query(collection(db, "attendance"),
+                    where("userId", "==", currentUser.lineUserId), where("timestamp", ">=", from), orderBy("timestamp")));
+                const done = loadBackfillDone();
+                const minKey = from.toLocaleDateString('sv');
+                let pruned = false;
+                Object.keys(done).forEach(k => { if (k < minKey) { delete done[k]; pruned = true; } });
+                if (pruned) saveBackfillDone(done);
+                const days = snap.docs.map(d => d.data()).filter(r => r.timestamp && isAutoOut(r)).map(r => r.timestamp.toDate().toLocaleDateString('sv'));
+                backfill.pending = [...new Set(days)].filter(k => !done[k]).sort();
+                renderBackfill();
+            } catch (e) {
+                console.error('Backfill check failed', e);
+            }
+        }
+
+        function renderBackfill() {
+            const card = document.getElementById('cafeBackfillCard');
+            const day = backfill.pending[0] || null;
+            if (!day) { backfill.day = null; card.classList.add('hidden'); card.innerHTML = ''; return; }
+            // same day still on screen: keep what was typed
+            if (backfill.day === day && !card.classList.contains('hidden')) return;
+            backfill.day = day;
+            const more = backfill.pending.length - 1;
+            card.innerHTML = `
+                <div class="cafe-sales-head">
+                    <span id="cafeBackfillTitle"><i class="bi bi-clock-history me-1"></i> ยอดขายวันที่ ${thaiDay(day)} · CAFE</span>
+                    <span class="cafe-req">กรอกย้อนหลัง</span>
+                </div>
+                <div class="small text-muted mb-2">วันนั้นระบบลงเวลาออกงานให้อัตโนมัติ จึงยังไม่มียอดขาย</div>
+                <div class="cafe-sales-grid" role="group" aria-labelledby="cafeBackfillTitle">
+                    <label class="d-block mb-0">
+                        <span class="cafe-field-label">เงินสด <small>(บาท)</small></span>
+                        <span class="cafe-input-wrap" id="bfCashWrap"><span class="cafe-baht" aria-hidden="true">฿</span>
+                            <input id="bfCash" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="0.00"
+                                aria-describedby="bfErr" oninput="onBackfillInput()" onblur="formatCafeField(this)"></span>
+                    </label>
+                    <label class="d-block mb-0">
+                        <span class="cafe-field-label">เงินโอน <small>(บาท)</small></span>
+                        <span class="cafe-input-wrap" id="bfTransferWrap"><span class="cafe-baht" aria-hidden="true">฿</span>
+                            <input id="bfTransfer" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0.00"
+                                aria-describedby="bfErr" oninput="onBackfillInput()" onblur="formatCafeField(this)"></span>
+                    </label>
+                </div>
+                <div class="cafe-field-err" id="bfErr" role="alert"></div>
+                <div class="cafe-total"><span>ยอดรวมทั้งหมด</span><b id="bfTotal" aria-live="polite">— บาท</b></div>
+                <button type="button" id="bfSubmit" class="btn btn-warning w-100 fw-bold mt-2" style="min-height:48px; border-radius:12px;" onclick="submitBackfill()" disabled>ส่งยอดย้อนหลัง ${thaiDay(day)}</button>
+                <div class="cafe-sales-foot"><span>ไม่มีรายการใส่ 0</span>${more > 0 ? `<span>เหลืออีก ${more} วัน</span>` : ''}</div>`;
+            card.classList.remove('hidden');
+        }
+
+        function readBackfill(showMissing) {
+            const c = parseBaht(document.getElementById('bfCash').value), t = parseBaht(document.getElementById('bfTransfer').value);
+            document.getElementById('bfCashWrap').classList.toggle('is-invalid', !!c.error || (showMissing && !!c.empty));
+            document.getElementById('bfTransferWrap').classList.toggle('is-invalid', !!t.error || (showMissing && !!t.empty));
+            const err = document.getElementById('bfErr');
+            if (c.error || t.error) err.textContent = 'ใส่ตัวเลขตั้งแต่ 0 ขึ้นไป ทศนิยมไม่เกิน 2 ตำแหน่ง';
+            else if (showMissing && (c.empty || t.empty)) err.textContent = 'กรอกยอดเงินสดและเงินโอนให้ครบ (ไม่มีรายการใส่ 0)';
+            else err.textContent = '';
+            if (c.value === undefined || t.value === undefined) return null;
+            return { cash: c.value, transfer: t.value, total: Math.round((c.value + t.value) * 100) / 100 };
+        }
+
+        window.onBackfillInput = () => {
+            const sales = readBackfill(false);
+            document.getElementById('bfTotal').textContent = sales ? `${fmtBaht(sales.total)} บาท` : '— บาท';
+            document.getElementById('bfSubmit').disabled = !sales || backfill.busy;
+        };
+
+        window.submitBackfill = async () => {
+            const day = backfill.day;
+            if (backfill.busy || !day) return;
+            const sales = readBackfill(true);
+            if (!sales) return;
+            backfill.busy = true;
+            const btn = document.getElementById('bfSubmit');
+            const label = btn.textContent;
+            btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+            try {
+                await addDoc(collection(db, "cash_submissions"), {
+                    userId: currentUser.lineUserId,
+                    name: currentUser.name,
+                    dept: currentUser.dept,
+                    date: day, // the day the sales belong to, not the day they were typed
+                    timestamp: serverTimestamp(),
+                    entries: {
+                        cash: { name: 'เงินสด', val: sales.cash, qty: 1, subTotal: sales.cash },
+                        transfer: { name: 'เงินโอน', val: sales.transfer, qty: 1, subTotal: sales.transfer }
+                    },
+                    totalAmount: sales.total,
+                    drawerType: 'ยอดขายก่อนออกงาน · CAFE (กรอกย้อนหลัง)',
+                    backfill: true,
+                    backfillFor: day,
+                    backfillReason: 'auto-clock-out'
+                });
+                const done = loadBackfillDone();
+                done[day] = { cash: sales.cash, transfer: sales.transfer, total: sales.total, at: Date.now() };
+                saveBackfillDone(done);
+                backfill.pending = backfill.pending.filter(d => d !== day);
+                backfill.day = null;
+
+                let warn = '';
+                if (liff.isInClient()) {
+                    const context = liff.getContext();
+                    if (context && context.type !== 'none') {
+                        try {
+                            await liff.sendMessages([{ type: 'text', text: `💵 ยอดขาย CAFE (กรอกย้อนหลัง) วันที่ ${thaiDay(day)}\nโดย: ${currentUser.name}\nสด ${fmtBaht(sales.cash)} / โอน ${fmtBaht(sales.transfer)} / รวม ${fmtBaht(sales.total)} บาท` }]);
+                        } catch (e) {
+                            console.error('LIFF sendMessages error:', e);
+                            warn = ' แต่ส่งข้อความเข้ากลุ่มไม่ขึ้น';
+                        }
+                    }
+                }
+                Swal.fire({ toast: true, position: 'top', icon: warn ? 'warning' : 'success', showConfirmButton: false, timer: 4000, title: `ส่งยอดย้อนหลัง ${thaiDay(day)} แล้ว${warn}` });
+                renderBackfill();
+                loadHistory();
+            } catch (e) {
+                console.error('Backfill save failed', e);
+                document.getElementById('bfErr').textContent = 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง';
+                btn.textContent = label; btn.disabled = false;
+            } finally {
+                backfill.busy = false;
+            }
+        };
+
         function k70Reset() {
             ['workStatusBanner', 'cafeSalesCard', 'dayDoneCard', 'outHint'].forEach(id => document.getElementById(id).classList.add('hidden'));
             const btnOut = document.getElementById('btnCheckOut');
@@ -2276,13 +2491,13 @@
 
         // today's logs (ascending) -> first in, last out, completed time, open clock-in
         function summarizeToday(logs) {
-            let firstIn = null, lastOut = null, openIn = null, doneMs = 0;
+            let firstIn = null, lastOut = null, openIn = null, doneMs = 0, lastOutRec = null;
             logs.forEach(r => {
                 const t = r.timestamp ? r.timestamp.toDate() : new Date();
                 if (r.type === 'เข้างาน') { if (!firstIn) firstIn = t; openIn = t; }
-                else if (r.type === 'ออกงาน') { lastOut = t; if (openIn) { doneMs += t - openIn; openIn = null; } }
+                else if (r.type === 'ออกงาน') { lastOut = t; lastOutRec = r; if (openIn) { doneMs += t - openIn; openIn = null; } }
             });
-            return { firstIn, lastOut, openIn, doneMs };
+            return { firstIn, lastOut, openIn, doneMs, autoOut: lastOutRec && isAutoOut(lastOutRec) ? lastOutRec : null };
         }
 
         function renderDayDone(sum) {
@@ -2301,6 +2516,7 @@
             card.innerHTML = `<div class="day-done">
                     <div class="day-done-title"><i class="bi bi-check-circle-fill me-1"></i> ลงเวลาครบแล้ววันนี้</div>
                     <div class="day-done-row"><span>${span}</span><span>${fmtDur(sum.doneMs)}</span></div>
+                    ${sum.autoOut ? `<div class="small text-muted mt-1" id="dayDoneAuto"><i class="bi bi-clock-history me-1"></i>${autoOutLabel(sum.autoOut)}</div>` : ''}
                     ${money}
                 </div>
                 <div class="day-done-more">ต้องเข้ากะเพิ่ม?
@@ -2526,6 +2742,10 @@
             const isDayOff = /หยุด/.test(shiftDetailToday) || /day\s*off/i.test(shiftDetailToday);
             const hasSchedule = !!schedToday && !isLeaveDay && !isDayOff;
 
+            // v4.02: close a shift left open on an earlier day (counted up to 9 h) before today is read
+            if (await closeForgottenShift(start)) loadWorkingHours();
+            await refreshBackfill(start); // CAFE: ask for the sales of a day the system clocked out
+
             const q = query(collection(db, "attendance"), where("userId", "==", currentUser.lineUserId), where("timestamp", ">=", start), orderBy("timestamp"));
             const snap = await getDocs(q);
 
@@ -2606,7 +2826,7 @@
                     // clock-in - someone starting a late shift at 23:10 must not be closed at 23:00
                     const autoCutoff = new Date(now); autoCutoff.setHours(23, 0, 0, 0);
                     if (now.getHours() >= 23 && lastTimestamp < autoCutoff && diffHours >= 1) {
-                        await performAutoCheckout(lastTimestamp);
+                        await performAutoCheckout(lastTimestamp, today.doneMs);
                         return;
                     }
                 } else if (lastType === 'ออกงาน') {
@@ -2647,6 +2867,7 @@
             // what this phone sent with today's clock-outs (newest row first, log oldest first)
             const sentToday = isCafeUser() ? loadSalesLog().filter(x => x.outSaved) : [];
             let outSeen = 0;
+            const backfilled = isCafeUser() ? loadBackfillDone() : {};
             snapMonth.forEach(d => {
                 const v = d.data();
                 const dObj = v.timestamp ? new Date(v.timestamp.seconds * 1000) : new Date();
@@ -2654,11 +2875,14 @@
                 const timeStr = fmtHM(dObj);
                 const icon = v.type === 'เข้างาน' ? 'bi-geo-alt-fill text-success' : 'bi-box-arrow-right text-danger';
                 let salesLine = '';
-                if (v.type === 'ออกงาน' && dObj >= start) {
+                if (v.type === 'ออกงาน' && dObj >= start && !isAutoOut(v)) {
                     const s = sentToday[sentToday.length - 1 - outSeen++];
                     if (s) salesLine = `<div class="text-muted" style="font-size:0.72rem; margin-left:1.6rem;">ส่งยอด ${fmtBaht(s.total)} ฿ (สด ${fmtBaht(s.cash)} / โอน ${fmtBaht(s.transfer)})</div>`;
                 }
                 // today's rows show at once; the rest of the month waits behind a toggle
+                if (isAutoOut(v)) salesLine += `<div class="text-muted hist-auto" style="font-size:0.72rem; margin-left:1.6rem;"><i class="bi bi-clock-history me-1"></i>${autoOutLabel(v)}</div>`;
+                const bf = isAutoOut(v) ? backfilled[dObj.toLocaleDateString('sv')] : null;
+                if (bf) salesLine += `<div class="text-muted hist-backfill" style="font-size:0.72rem; margin-left:1.6rem;">ส่งยอดย้อนหลัง ${fmtBaht(bf.total)} ฿ (สด ${fmtBaht(bf.cash)} / โอน ${fmtBaht(bf.transfer)})</div>`;
                 historyRows.push(`<li class="history-item ${v.type === 'เข้างาน' ? 'in' : 'out'}${dObj >= start ? '' : ' hist-older hidden'}">
                     <div><div class="d-flex align-items-center gap-2"><i class="bi ${icon}"></i> <span class="fw-bold">${v.type} <small class="text-muted fw-normal ms-1">(${dateStr})</small></span></div>${salesLine}</div>
                     <span class="mono-font badge bg-light text-dark border">${timeStr}</span>
@@ -2672,7 +2896,44 @@
             list.innerHTML = historyRows.join('');
         }
 
-        async function performAutoCheckout(clockInTime) {
+        // The page is open after 23:00 with a shift still running: clock out for the person.
+        // v4.02: the stamp is clock-in + up to 9 h for the day, not a flat 23:00.
+        async function performAutoCheckout(clockInTime, doneMs) {
+            if (!isCafeUser()) return performAutoCheckoutLegacy(clockInTime);
+            const plan = clockInTime && autoOutPlan(clockInTime, doneMs);
+            if (!plan || autoOut.busy) return;
+            autoOut.busy = true;
+            try {
+                Swal.fire({
+                    title: 'เลยเวลา 23:00 น.',
+                    text: `ระบบลงเวลา "ออกงาน" ให้อัตโนมัติ นับเวลาทำงานวันนี้ ${fmtMinutes(Math.round(plan.dayMs / 60000))} (ถึง ${fmtHM(plan.at)})`,
+                    icon: 'info',
+                    timer: 4000
+                });
+
+                // Location if the phone gives one. Without it the record carries none: the old
+                // 0,0 fallback read as "out of radius" in the weekly CAFE report.
+                let loc = null;
+                try {
+                    const pos = await new Promise((res, rej) => {
+                        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 });
+                    });
+                    loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                } catch (e) { console.log('Auto-checkout GPS failed, saving without a location'); }
+
+                await writeAutoOut(plan, 'cutoff', loc);
+            } catch (e) {
+                console.error("Auto Checkout Err", e);
+                return;
+            } finally {
+                autoOut.busy = false;
+            }
+            loadHistory(); // Reload UI
+            loadWorkingHours();
+        }
+
+        // Every department except CAFE: unchanged from v4.01 - a flat 23:00 stamp.
+        async function performAutoCheckoutLegacy(clockInTime) {
             // Calculate timestamp for Today 23:00:00
             const autoTime = new Date();
             autoTime.setHours(23, 0, 0, 0);

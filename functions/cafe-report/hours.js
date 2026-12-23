@@ -119,6 +119,13 @@ function leaveDaySet(leaves, dates) {
 const round2 = n => Math.round(n * 100) / 100;
 
 /**
+ * A clock-out the system wrote because the person never pressed the button. Since LIFF
+ * v4.02 it is stamped at clock-in + up to 9 h for the day, so it needs no rule here; the
+ * day is only flagged so the report can say so.
+ */
+const isAutoOut = a => a.type === OUT && (a.auto === true || /\(Auto /.test(a.userAgent || ''));
+
+/**
  * Builds the whole report.
  * @param {object} input  { range, users, attendance, schedules, leaves }
  * @param {object} [options] overrides for DEFAULTS
@@ -140,7 +147,7 @@ function buildCafeReport({ range, users, attendance, schedules, leaves }, option
         const ts = toDate(a.timestamp);
         if (!ts || ts < range.start || ts > range.end) return;
         const key = `${a.userId}_${bkkDateKey(ts)}`;
-        (logsByUserDay[key] = logsByUserDay[key] || []).push({ type: a.type, ts, location: a.location });
+        (logsByUserDay[key] = logsByUserDay[key] || []).push({ type: a.type, ts, location: a.location, auto: isAutoOut(a) });
     });
 
     const shiftByUserDay = {};
@@ -151,7 +158,7 @@ function buildCafeReport({ range, users, attendance, schedules, leaves }, option
 
     const people = staff.map(person => {
         const days = [];
-        const flags = { forgotOut: [], orphanOut: [], capped: [], noShow: [], outOfRadius: 0 };
+        const flags = { forgotOut: [], orphanOut: [], capped: [], noShow: [], autoOut: [], outOfRadius: 0 };
         let totalHours = 0, scheduledHours = 0, lateCount = 0, lateMins = 0, workDays = 0, leaveCount = 0;
 
         dates.forEach(date => {
@@ -179,6 +186,8 @@ function buildCafeReport({ range, users, attendance, schedules, leaves }, option
             if (openIn) flags.forgotOut.push(date);
             if (orphanOut) flags.orphanOut.push(date);
             if (capped) flags.capped.push(date);
+            const autoOut = logs.some(l => l.auto);
+            if (autoOut) flags.autoOut.push(date);
             if (kind === 'shift' && logs.length === 0) flags.noShow.push(date);
             flags.outOfRadius += dayOut;
 
@@ -201,6 +210,7 @@ function buildCafeReport({ range, users, attendance, schedules, leaves }, option
                 openIn,
                 orphanOut,
                 capped,
+                autoOut,
                 outOfRadius: dayOut
             });
         });
@@ -215,7 +225,7 @@ function buildCafeReport({ range, users, attendance, schedules, leaves }, option
             lateCount,
             lateMinutes: lateMins,
             flags,
-            hasWarning: flags.forgotOut.length + flags.orphanOut.length + flags.capped.length + flags.noShow.length + flags.outOfRadius > 0,
+            hasWarning: flags.forgotOut.length + flags.orphanOut.length + flags.capped.length + flags.noShow.length + flags.autoOut.length + flags.outOfRadius > 0,
             days
         };
     }).sort((a, b) => a.name.localeCompare(b.name, 'th'));
@@ -245,6 +255,7 @@ module.exports = {
     lateMinutes,
     classifyShift,
     pairDay,
+    isAutoOut,
     distanceM,
     buildCafeReport
 };

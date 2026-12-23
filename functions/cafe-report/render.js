@@ -24,6 +24,7 @@ function warningLines(p) {
     const f = p.flags;
     const out = [];
     if (f.forgotOut.length) out.push(`ลืมกดออก ${f.forgotOut.length} วัน (${shortDates(f.forgotOut)}) ชั่วโมงวันนั้นไม่ถูกนับ`);
+    if (f.autoOut && f.autoOut.length) out.push(`ออกงานอัตโนมัติ ${f.autoOut.length} วัน (${shortDates(f.autoOut)}) นับไม่เกิน 9 ชม./วัน`);
     if (f.orphanOut.length) out.push(`มีเวลาออกแต่ไม่มีเวลาเข้า ${f.orphanOut.length} วัน (${shortDates(f.orphanOut)})`);
     if (f.capped.length) out.push(`เกินเพดาน 12.5 ชม./วัน ถูกตัด ${f.capped.length} วัน (${shortDates(f.capped)})`);
     if (f.outOfRadius) out.push(`ลงเวลานอกรัศมีร้าน ${f.outOfRadius} ครั้ง`);
@@ -34,7 +35,7 @@ function warningLines(p) {
 function warningIcons(p) {
     const f = p.flags;
     const icons = [];
-    if (f.forgotOut.length || f.orphanOut.length) icons.push('⏰');
+    if (f.forgotOut.length || f.orphanOut.length || (f.autoOut && f.autoOut.length)) icons.push('⏰');
     if (f.capped.length) icons.push('✂️');
     if (f.outOfRadius) icons.push('📍');
     if (f.noShow.length) icons.push('❓');
@@ -165,6 +166,7 @@ function renderDailyCsv(report) {
     report.people.forEach(p => p.days.forEach(d => {
         const notes = [];
         if (d.openIn) notes.push('ลืมกดออก');
+        if (d.autoOut) notes.push('ออกงานอัตโนมัติ (นับไม่เกิน 9 ชม.)');
         if (d.orphanOut) notes.push('ออกแต่ไม่มีเข้า');
         if (d.capped) notes.push('ถูกตัดเพดาน');
         if (d.outOfRadius) notes.push(`นอกรัศมี ${d.outOfRadius} ครั้ง`);

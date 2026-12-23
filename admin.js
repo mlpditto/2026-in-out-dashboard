@@ -1522,6 +1522,17 @@ function getClosestShift(inDate, outDate) {
     return best;
 }
 
+// LIFF v4.02: an automatic clock-out is stamped at clock-in + up to 9 h for the day (never
+// after 23:00), so the pairing below needs no extra rule. These two only label such rows.
+// CAFE only for now: the other departments keep the flat 23:00 stamp, which carries no
+// auto flag and so gets no label.
+const isAutoOut = v => v.type === 'ออกงาน' && v.auto === true;
+const autoOutLabel = v => {
+    const m = v.autoDayMinutes;
+    if (typeof m !== 'number') return 'ออกงานอัตโนมัติ';
+    return 'ออกงานอัตโนมัติ · นับ ' + (m % 60 === 0 ? `${m / 60} ชม.` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`);
+};
+
 const workHoursCache = {};
 function calcHoursFromLogs(logs) {
     const byDay = {};
@@ -1796,9 +1807,11 @@ window.submitEditAttendance = async () => {
     const dt = new Date(`${dStr}T${hh}:${mm}`);
 
     try {
-        await updateDoc(doc(db, "attendance", id), {
-            timestamp: dt
-        });
+        // a time set by hand is no longer the automatic clock-out: drop its label
+        const edited = (window.currentData || []).find(x => x.id === id);
+        await updateDoc(doc(db, "attendance", id), edited && edited.auto === true
+            ? { timestamp: dt, auto: false, autoEditedAt: new Date() }
+            : { timestamp: dt });
         Toast.fire({ icon: 'success', title: 'แก้ไขเวลาเรียบร้อย' });
         editAttendanceModalObj.hide();
         loadData();
@@ -1919,6 +1932,10 @@ window.loadData = async () => {
             </div>`;
         }
 
+        const autoBadge = isAutoOut(v)
+            ? `<div class="mt-1"><span class="badge bg-secondary bg-opacity-10 text-secondary border auto-out-badge" style="font-size:0.7rem;" title="พนักงานไม่ได้กดออกงาน ระบบลงเวลาออกให้"><i class="bi bi-clock-history" aria-hidden="true"></i> ${autoOutLabel(v)}</span></div>`
+            : '';
+
         const dColor = getDeptCategoryColor(deptText);
         h += `<tr class="${rowClass}" data-uid="${esc(v.userId || '')}" data-status="${v.type === 'เข้างาน' ? (lateMin > 0 ? 'late' : 'ontime') : 'out'}">
             <td class="ps-3 mono-font">${new Date(v.timestamp.seconds * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false })}</td>
@@ -1927,6 +1944,7 @@ window.loadData = async () => {
             <td>
                 <span class="badge ${bg} bg-opacity-10 text-${bg.split('-')[1]} badge-pill"><span class="status-dot ${bg}"></span>${v.type}</span>
                 ${lateBadge}
+                ${autoBadge}
                 ${hoursHtml}
             </td>
             <td>${map}</td>

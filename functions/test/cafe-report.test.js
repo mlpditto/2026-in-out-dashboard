@@ -274,3 +274,40 @@ describe('runWeeklyCafeReport', () => {
         assert.equal(att[1][3].toISOString(), '2026-12-13T16:59:59.999Z');
     });
 });
+
+describe('automatic clock-out (stamped at clock-in + up to 9 h)', () => {
+    // LIFF v4.02 writes the capped time itself, so the report only has to pair and flag.
+    const uid = fx.data.users.find(u => u.name === 'พนักงาน ก (ทดสอบ)');
+    const id = uid.lineUserId || uid.id;
+    const withAuto = (clockIn, clockOut) => ({
+        ...fx.data,
+        attendance: [
+            { userId: id, type: 'เข้างาน', timestamp: fx.at('2026-12-16', clockIn), location: fx.NEAR },
+            { userId: id, type: 'ออกงาน', timestamp: fx.at('2026-12-16', clockOut), auto: true, autoDayMinutes: 540 }
+        ]
+    });
+
+    test('in 07:24, stamped 16:24 -> 9.00 h and the day is flagged', () => {
+        const p = person(build(withAuto('07:24', '16:24'), fx.at('2026-12-21', '08:00')), 'พนักงาน ก (ทดสอบ)');
+        const day = p.days.find(d => d.date === '2026-12-16');
+        assert.equal(day.hours, 9);
+        assert.equal(day.autoOut, true);
+        assert.deepEqual(p.flags.autoOut, ['2026-12-16']);
+        assert.equal(p.hasWarning, true);
+    });
+
+    test('in 15:00, stamped 23:00 -> 8.00 h', () => {
+        const p = person(build(withAuto('15:00', '23:00'), fx.at('2026-12-21', '08:00')), 'พนักงาน ก (ทดสอบ)');
+        assert.equal(p.days.find(d => d.date === '2026-12-16').hours, 8);
+    });
+
+    test('the email and the daily CSV say it was automatic', () => {
+        const report = build(withAuto('07:24', '16:24'), fx.at('2026-12-21', '08:00'));
+        assert.match(renderEmail(report, { generatedAt: fx.RUN_AT }).html, /ออกงานอัตโนมัติ 1 วัน/);
+        assert.match(renderDailyCsv(report), /ออกงานอัตโนมัติ \(นับไม่เกิน 9 ชม\.\)/);
+    });
+
+    test('a normal clock-out is not flagged', () => {
+        assert.ok(build().people.every(p => p.flags.autoOut.length === 0));
+    });
+});
