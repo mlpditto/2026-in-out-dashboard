@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     isExternDept, deptLabel, weekMonday, submitDeadlineMs, isLateSubmit, shortShift,
-    dayState, next7, missingCount, firstMissingRun, lateCount, submitStamp, dayAria, stateIcon, DAY_OFF_DETAIL,
+    dayState, next7, missingCount, firstMissingRun, lateCount, stampFor, keepStamp, editCount, accountStartMs, inFirstWeek, pendingLeaveRanges, dayAria, stateIcon, DAY_OFF_DETAIL,
     applyChoice, pruneDrafts, draftGroups, choiceDetail, choiceLabel, sameChoice, validTimes
 } from '../extern-shift.js';
 
@@ -111,8 +111,8 @@ test('late hand-ins this month: one hand-in of several days counts once', () => 
 
 test('fields added to an Extern schedule document', () => {
     const now = th('2026-12-26T10:00:00');
-    assert.deepEqual(submitStamp('2026-12-28', now), { lateSubmit: true, submitBatch: now, submitDeadline: '2026-12-25T13:00:00.000Z' });
-    assert.equal(submitStamp('2027-01-04', now).lateSubmit, false);
+    assert.deepEqual(stampFor('2026-12-28', now), { lateSubmit: true, submitBatch: now, submitDeadline: '2026-12-25T13:00:00.000Z' });
+    assert.equal(stampFor('2027-01-04', now).lateSubmit, false);
 });
 
 // ---- inline picker ----
@@ -168,4 +168,109 @@ test('neighbouring days with the same shift are sent as one range', () => {
     const mixed = draftGroups({ '2026-12-28': S0918, '2026-12-29': S1019, '2026-12-30': OFF, '2026-12-31': OFF });
     assert.deepEqual(mixed.map(x => [x.start, x.end, choiceLabel(x.choice)]), [['2026-12-28', '2026-12-28', '09-18'], ['2026-12-29', '2026-12-29', '10-19'], ['2026-12-30', '2026-12-31', 'หยุด']]);
     assert.deepEqual(draftGroups({}), []);
+});
+
+// ---- owner decisions 1-4 (24 Dec 2026) ----
+const SAT = th('2026-12-26T10:00:00');   // after the Friday 20:00 deadline for the week of 28 Dec
+const THU = th('2026-12-24T09:00:00');   // before it
+
+test('1. changing a shift that was handed in on time is not late; after the deadline it is marked "แก้เวร"', () => {
+    const onTime = { date: '2026-12-28', shiftDetail: '⏰ 09:00 - 18:00', ...stampFor('2026-12-28', THU), submittedAt: 'T1' };
+    assert.equal(onTime.lateSubmit, false);
+    const edited = stampFor('2026-12-28', SAT, onTime);
+    assert.equal(edited.lateSubmit, false);
+    assert.equal(edited.editedAfterDeadline, true);
+    assert.equal(edited.editBatch, SAT);
+    assert.equal(edited.submitBatch, THU);          // when it was first handed in is kept
+    assert.equal(edited.submittedAt, 'T1');
+    assert.equal('editedAt' in edited, false);       // the page adds a fresh server time
+    // a change before the deadline is just a change
+    const early = stampFor('2026-12-28', THU + 3600e3, onTime);
+    assert.equal(early.lateSubmit, false);
+    assert.equal('editedAfterDeadline' in early, false);
+});
+
+test('1. a late hand-in stays late when it is changed; a day the admin rostered is not late', () => {
+    const late = { date: '2026-12-28', ...stampFor('2026-12-28', SAT) };
+    assert.equal(late.lateSubmit, true);
+    const again = stampFor('2026-12-28', SAT + 3600e3, late);
+    assert.equal(again.lateSubmit, true);
+    assert.equal(again.editedAfterDeadline, true);
+    const overAdmin = stampFor('2026-12-28', SAT, { date: '2026-12-28', shiftDetail: '☀️ เช้า (08:00 - 17:00)' });
+    assert.equal(overAdmin.lateSubmit, false);
+    assert.equal(overAdmin.editedAfterDeadline, true);
+    assert.equal(overAdmin.submitBatch, SAT);
+});
+
+test('1. "แก้เวร" is counted on its own, never as late', () => {
+    const scheds = [
+        { date: '2026-12-28', lateSubmit: false, editedAfterDeadline: true, editBatch: 7 },
+        { date: '2026-12-29', lateSubmit: false, editedAfterDeadline: true, editBatch: 7 },
+        { date: '2026-12-30', lateSubmit: false, editedAfterDeadline: true, editBatch: 8 },
+        { date: '2026-12-21', lateSubmit: true, submitBatch: 1 },
+        { date: '2026-11-30', lateSubmit: false, editedAfterDeadline: true, editBatch: 2 }
+    ];
+    assert.equal(editCount(scheds, '2026-12'), 2);
+    assert.equal(lateCount(scheds, '2026-12'), 1);
+    assert.equal(editCount([], '2026-12'), 0);
+});
+
+test('2. nothing is late in the first 7 days of the account', () => {
+    const start = th('2026-12-22T14:00:00');   // registered Tuesday afternoon
+    assert.deepEqual(stampFor('2026-12-24', THU, undefined, start), { lateSubmit: false, submitBatch: THU, submitDeadline: '2026-12-18T13:00:00.000Z', firstWeekGrace: true });
+    assert.equal(stampFor('2026-12-28', SAT, undefined, start).lateSubmit, false);
+    assert.equal(stampFor('2026-12-29', th('2026-12-29T13:59:59'), undefined, start).lateSubmit, false);   // last second of day 7
+    const day8 = stampFor('2026-12-29', th('2026-12-29T14:00:00'), undefined, start);
+    assert.equal(day8.lateSubmit, true);
+    assert.equal('firstWeekGrace' in day8, false);
+    // on time anyway: no grace mark needed
+    assert.equal('firstWeekGrace' in stampFor('2027-01-04', THU, undefined, start), false);
+    // an old account, or one with no usable date, follows the normal rule
+    assert.equal(stampFor('2026-12-24', THU, undefined, th('2026-11-02T09:00:00')).lateSubmit, true);
+    assert.equal(stampFor('2026-12-24', THU, undefined, null).lateSubmit, true);
+    assert.equal(inFirstWeek(THU, THU + 1), false);   // a date in the future is not a grace period
+});
+
+test('2. the account date is read from the fields the app really writes', () => {
+    const ms = th('2026-12-22T14:00:00');
+    assert.equal(accountStartMs({ registrationDate: { seconds: ms / 1000 } }), ms);
+    assert.equal(accountStartMs({ createdAt: { toDate: () => new Date(ms) } }), ms);
+    assert.equal(accountStartMs({ registrationDate: new Date(ms).toISOString() }), ms);
+    assert.equal(accountStartMs({ registrationDate: { seconds: 5 }, createdAt: { seconds: 9 } }), 5000);
+    assert.equal(accountStartMs({ name: 'x' }), null);
+    assert.equal(accountStartMs({ createdAt: 'not a date' }), null);
+    assert.equal(accountStartMs(undefined), null);
+});
+
+test('3. a day under a Pending leave request reads "รออนุมัติลา" and is not missing', () => {
+    const reqs = [
+        { status: 'Pending', type: 'ลากิจ', startDate: '2026-12-29', endDate: '2026-12-30' },
+        { status: 'Rejected', type: 'ลาป่วย', startDate: '2026-12-25', endDate: '2026-12-25' },
+        { status: 'Approved', type: 'ลาพักผ่อน', startDate: '2026-12-26', endDate: '2026-12-26' },
+        { status: 'Approved', type: 'แจ้งเวลาปฏิบัติงาน', startDate: '2026-12-27', endDate: '2026-12-27' },
+        { status: 'Pending', type: 'แจ้งเวลาปฏิบัติงาน', startDate: '2026-12-27', endDate: '2026-12-27' }
+    ];
+    const pend = pendingLeaveRanges(reqs);
+    assert.deepEqual(pend, [{ start: '2026-12-29', end: '2026-12-30', type: 'ลากิจ' }]);
+    const days = next7('2026-12-24', { '2026-12-24': { shiftDetail: '⏰ 09:00 - 18:00' }, '2026-12-30': { shiftDetail: '⏰ 09:00 - 18:00' } }, pend);
+    assert.deepEqual(days.map(d => d.state), ['ok', 'miss', 'miss', 'miss', 'miss', 'pending', 'ok']);   // the roster wins on the 30th
+    assert.equal(missingCount(days), 4);
+    assert.equal(stateIcon(days[5]), 'hourglass');
+    assert.equal(dayAria(days[5]), 'อ 29 รออนุมัติลา');
+    // the picker never drafts a pending day
+    assert.deepEqual(Object.keys(applyChoice(days, {}, '2026-12-29', { off: true }, true)).sort(), ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28']);
+    // rejected: the same day is missing again
+    const after = next7('2026-12-24', {}, pendingLeaveRanges([{ ...reqs[0], status: 'Rejected' }]));
+    assert.equal(after[5].state, 'miss');
+    assert.equal(missingCount(after), 7);
+});
+
+test('4. an admin edit carries the hand-in marks over, and only those', () => {
+    const old = { userId: 'u', date: '2026-12-28', shiftDetail: '⏰ 09:00 - 18:00', reason: 'x', attachLink: '', timestamp: 'T0',
+        lateSubmit: true, submitBatch: 5, submitDeadline: 'D', submittedAt: 'T1' };
+    assert.deepEqual(keepStamp(old), { lateSubmit: true, submitBatch: 5, submitDeadline: 'D', submittedAt: 'T1' });
+    assert.deepEqual(keepStamp({ userId: 'u', date: '2026-12-28', shiftDetail: '☀️ เช้า (08:00 - 17:00)' }), {});   // nothing to carry
+    assert.deepEqual(keepStamp(undefined), {});
+    const rewritten = { userId: 'u', date: '2026-12-28', shiftDetail: '🚫 หยุด (Day Off)', ...keepStamp(old) };
+    assert.equal(lateCount([rewritten], '2026-12'), 1);   // still counted after the admin made it a day off
 });

@@ -1,5 +1,5 @@
 import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
-import { isExternDept, addDays, next7, missingCount, lateCount, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.06';
+import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.06';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -36,6 +36,16 @@ const escJs = (v) => esc(String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\
 // v4.06: "Pharmacist Extern" reads "Extern" + cap icon on screen (staff list and the staff
 // count card). The stored department is not changed; every other name prints as before.
 const deptText = (dept) => isExternDept(dept) ? `${icon('cap', 14)} ${EXTERN_LABEL}` : esc(dept);
+// v4.06 (owner, 24 Dec 2026): when the admin rewrites a roster day of a Pharmacist Extern, the
+// hand-in marks of the document it replaces (late, when it was sent, "แก้เวร") are carried
+// over. One extra read, for Extern only - every other department is written exactly as before.
+async function externStampToKeep(uid, date, dept) {
+    const known = dept ?? window.allUserData?.[uid]?.dept;
+    // staff list not loaded yet: look anyway - only Extern documents carry these marks
+    if (known != null && !isExternDept(known)) return {};
+    const old = await getDoc(doc(db, "schedules", `${uid}_${date}`));
+    return old.exists() ? keepStamp(old.data()) : {};
+}
 
 const Toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, timerProgressBar: true });
 
@@ -351,7 +361,9 @@ window.createSchedule = async (e) => {
 
     try {
         const isLeave = type.includes('ลา') || type.includes('หยุด');
+        const keptStamp = await externStampToKeep(uId, date);   // v4.06: Extern hand-in marks survive
         await setDoc(doc(db, "schedules", `${uId}_${date}`), {
+            ...keptStamp,
             userId: uId,
             name: uName,
             date: date,
@@ -1027,6 +1039,13 @@ window.saveNurseRosterDraft = async () => {
     const userMap = new Map(getRosterUsers().map(u => [u.id, u]));
     try {
         const entries = [...nurseRosterDraft.entries()];
+        // v4.06: Extern hand-in marks survive a roster save (read first, for Extern cells only)
+        const keptStamps = new Map();
+        await Promise.all(entries.map(async ([docKey]) => {
+            const cut = docKey.lastIndexOf('_');
+            const uid = docKey.slice(0, cut);
+            keptStamps.set(docKey, await externStampToKeep(uid, docKey.slice(cut + 1), userMap.get(uid)?.dept));
+        }));
         const CHUNK = 450; // Firestore allows 500 writes per batch
         for (let i = 0; i < entries.length; i += CHUNK) {
             const batch = writeBatch(db);
@@ -1036,6 +1055,7 @@ window.saveNurseRosterDraft = async () => {
                 const date = docKey.slice(cut + 1);
                 const user = userMap.get(userId) || {};
                 batch.set(doc(db, "schedules", docKey), {
+                    ...keptStamps.get(docKey),
                     userId,
                     name: user.name || user.displayName || '',
                     date,
@@ -2504,7 +2524,9 @@ async function writeLeaveSchedules(v) {
 
     while (c <= end) {
         let ds = c.toLocaleDateString('sv');
+        const keptStamp = await externStampToKeep(uid, ds);   // v4.06: Extern hand-in marks survive
         await setDoc(doc(db, "schedules", `${uid}_${ds}`), {
+            ...keptStamp,
             userId: uid, name: nm, date: ds, shiftDetail: finalShiftDetail,
             reason: rs || cleanType, attachLink: ln || '', startDate: s, endDate: e
         });
@@ -2915,22 +2937,35 @@ window.renderMainUserList = async () => {
             externLoaded = true;
         } catch (err) { console.error('Extern shift status failed:', err); }
     }
+    // leave still waiting for an answer: that day reads "รออนุมัติลา" (yellow), not missing.
+    // If this read fails those days simply read "not handed in".
+    const externPending = {};
+    if (externLoaded) {
+        try {
+            const snap = await getDocs(query(collection(db, "leave_requests"), where("status", "==", "Pending")));
+            snap.forEach(d => { const v = d.data(); (externPending[v.userId] ||= []).push(v); });
+        } catch (err) { console.error('Pending leave lookup failed:', err); }
+    }
     const ahead7Cell = (u) => {
         if (!isExternDept(u.dept)) return '<td class="xs-na">ไม่บังคับ</td>';
         if (u.status !== 'Approved' || !externLoaded) return '<td class="xs-na">—</td>';
         const mine = externScheds[u.id] || [];
-        const days = next7(todayStr, Object.fromEntries(mine.map(v => [v.date, v])));
+        const days = next7(todayStr, Object.fromEntries(mine.map(v => [v.date, v])), pendingLeaveRanges(externPending[u.id]));
         const missing = missingCount(days);
+        const waiting = days.filter(d => d.state === 'pending').length;
         const late = lateCount(mine, monthStr);
-        const dots = days.map(d => `<span class="xs-dot xs-dot-${d.state === 'ok' ? (d.late ? 'late' : 'ok') : d.state === 'miss' ? 'miss' : 'off'}" title="${esc(dayAria(d))}">${d.dow}</span>`).join('');
-        const summary = `7 วันข้างหน้า: ${days.map(dayAria).join(', ')}. ${missing ? `ยังขาด ${missing} วัน` : 'ส่งครบ'}${late ? `, ส่งช้าเดือนนี้ ${late} ครั้ง` : ''}`;
+        const edits = editCount(mine, monthStr);   // changed after the deadline: shown, never counted as late
+        const dots = days.map(d => `<span class="xs-dot xs-dot-${d.state === 'ok' ? (d.late ? 'late' : 'ok') : d.state === 'miss' ? 'miss' : d.state === 'pending' ? 'pend' : 'off'}" title="${esc(dayAria(d))}">${d.dow}</span>`).join('');
+        const summary = `7 วันข้างหน้า: ${days.map(dayAria).join(', ')}. ${missing ? `ยังขาด ${missing} วัน` : waiting ? 'ไม่มีวันขาด' : 'ส่งครบ'}${waiting ? `, รออนุมัติลา ${waiting} วัน` : ''}${late ? `, ส่งช้าเดือนนี้ ${late} ครั้ง` : ''}${edits ? `, แก้เวรหลังกำหนดเดือนนี้ ${edits} ครั้ง` : ''}`;
         return `<td><div class="xs-dots" role="img" aria-label="${esc(summary)}">${dots}${missing
             ? `<span class="xs-pill xs-pill-miss" title="ยังขาด ${missing} วัน">${icon('plus', 13)} ${missing}</span>`
-            : `<span class="xs-pill xs-pill-ok" title="ส่งครบ 7 วัน">${icon('check', 13)}</span>`}${late
-            ? `<span class="xs-pill xs-pill-late" title="ส่งช้าเดือนนี้ ${late} ครั้ง">${icon('clock', 13)} ${late}</span>` : ''}</div></td>`;
+            : waiting ? '' : `<span class="xs-pill xs-pill-ok" title="ส่งครบ 7 วัน">${icon('check', 13)}</span>`}${waiting
+            ? `<span class="xs-pill xs-pill-pend" title="รออนุมัติลา ${waiting} วัน (ไม่นับว่าขาด)">${icon('hourglass', 13)} ${waiting}</span>` : ''}${late
+            ? `<span class="xs-pill xs-pill-late" title="ส่งช้าเดือนนี้ ${late} ครั้ง">${icon('clock', 13)} ${late}</span>` : ''}${edits
+            ? `<span class="xs-pill xs-pill-edit" title="แก้เวรหลังกำหนด เดือนนี้ ${edits} ครั้ง (ไม่นับเป็นส่งช้า)">${icon('pencil', 13)} แก้เวร ${edits}</span>` : ''}</div></td>`;
     };
     const ahead7Legend = (list) => (list || []).some(u => isExternDept(u.dept))
-        ? `<div class="xs-legend">${icon('plus', 14)} = วันที่ยังไม่ส่งเวร · ${icon('clock', 14)} = ส่งช้า (ครั้ง) ในเดือนนี้ · เวรสัปดาห์ถัดไปส่งภายใน ศ. 20:00</div>` : '';
+        ? `<div class="xs-legend">${icon('plus', 14)} = วันที่ยังไม่ส่งเวร · ${icon('hourglass', 14)} = รออนุมัติลา (ไม่นับว่าขาด) · ${icon('clock', 14)} = ส่งช้า (ครั้ง) ในเดือนนี้ · ${icon('pencil', 14)} แก้เวร = แก้หลังกำหนด (ไม่นับส่งช้า) · เวรสัปดาห์ถัดไปส่งภายใน ศ. 20:00</div>` : '';
 
     const makeUserRows = (list) => {
         // department first so colleagues sit together, then the shared name rule

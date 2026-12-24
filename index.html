@@ -335,6 +335,7 @@
         .xs-late { background: #fff4e0; border-color: #e8b860; color: #8a5200; }
         .xs-miss { background: #fdeaea; border: 1.5px dashed #e06a6a; color: #b32020; cursor: pointer; }
         .xs-off { background: #f1f2f5; color: #5d6577; }
+        .xs-pend { background: #fff8e1; border-color: #f2c94c; color: #7a5200; }
         .xs-today { outline: 3px solid #1c2333; outline-offset: -1px; }
         button.xs-d:focus-visible, .xs-btn:focus-visible { outline: 3px solid #1f56d8; outline-offset: 2px; }
         .xs-due { font-size: 0.8rem; color: #5a6478; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -1760,7 +1761,7 @@
 
     <script type="module">
         import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
-        import { isExternDept, addDays, next7, missingCount, submitStamp, shortShift, icon, stateIcon, dayAria,
+        import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
             QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
             EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
@@ -2828,6 +2829,8 @@
             // v4.03: Extern sees the next 7 days and what is still to hand in
             const externUser = isExternDept(currentUser.dept);
             if (externUser) await renderExternStrip(todayStr);
+            // Extern: today is covered by a leave request the admin has not answered yet
+            const pendingLeaveToday = externUser && xs.today === todayStr && xs.days[0]?.state === 'pending';
 
             // v4.02: close a shift left open on an earlier day (counted up to 9 h) before today is read
             if (await closeForgottenShift(start)) loadWorkingHours();
@@ -2859,10 +2862,13 @@
                 } else if (isDayOff) {
                     blockTitle = '<i class="bi bi-cup-hot"></i> วันนี้เป็นวันหยุดตามตารางเวร';
                     blockNote = 'ถ้าเข้ามาทำงานจริง กรุณาแจ้งเวลาปฏิบัติงานก่อนลงเวลาครับ';
+                } else if (pendingLeaveToday) {
+                    blockTitle = `<i class="bi bi-hourglass-split"></i> วันนี้มีใบลารออนุมัติ${xs.days[0].leaveType ? ': ' + xs.days[0].leaveType.replace(/[<>&"']/g, '') : ''}`;
+                    blockNote = 'ไม่นับว่าขาดส่งเวร — ถ้าเข้ามาทำงานจริง กรุณาแจ้งเวลาปฏิบัติงานก่อนลงเวลาครับ';
                 }
                 if (statusMsg) {
                     statusMsg.classList.remove('hidden');
-                    if (!isLeaveDay && !isDayOff && externUser) {
+                    if (!isLeaveDay && !isDayOff && externUser && !pendingLeaveToday) {
                         // v4.03: no quick "tap a shift" chips for Extern - today's shift is picked in the
                         // 7-day strip, is approved at once as before, and is marked as handed in late
                         statusMsg.innerHTML = `
@@ -2871,7 +2877,7 @@
                                 <div class="xs-sm">เข้างานได้ แต่ติดป้าย "ส่งช้า" ให้แอดมินเห็น</div>
                                 <button type="button" class="xs-btn xs-btn-line" onclick="externPickDay('${todayStr}', true)">${icon('clock')} แจ้งเวรวันนี้</button>
                             </div>`;
-                    } else if (!isLeaveDay && !isDayOff) {
+                    } else if (!isLeaveDay && !isDayOff && !pendingLeaveToday) {
                         statusMsg.innerHTML = `
                             <div class="p-2.5 bg-warning bg-opacity-10 border border-warning-subtle rounded-3 text-start">
                                 <div class="d-flex justify-content-between align-items-center mb-1.5">
@@ -3017,8 +3023,15 @@
                     where("date", "<=", addDays(todayStr, 6))));
                 const byDate = {};
                 snap.docs.forEach(d => { const v = d.data(); if (v.date) byDate[v.date] = v; });
+                // leave still waiting for the admin: shown as "รออนุมัติลา", not as a missing day.
+                // Same read as loadMyLeaves(); if it fails those days simply read "not handed in".
+                let pending = [];
+                try {
+                    const lv = await getDocs(query(collection(db, "leave_requests"), where("userId", "==", currentUser.lineUserId)));
+                    pending = pendingLeaveRanges(lv.docs.map(d => d.data()));
+                } catch (err) { console.error('Pending leave lookup failed:', err); }
                 xs.today = todayStr;
-                xs.days = next7(todayStr, byDate);
+                xs.days = next7(todayStr, byDate, pending);
                 // a choice made on the page is dropped once that day is no longer missing
                 xs.drafts = pruneDrafts(xs.days, xs.drafts);
                 if (xs.sel && !xs.days.some(d => d.date === xs.sel && d.state === 'miss')) xs.sel = null;
@@ -3040,7 +3053,7 @@
             const undone = missing - drafted;
             const cells = days.map(d => {
                 const draft = d.state === 'miss' ? xs.drafts[d.date] : null;
-                const state = d.state === 'ok' ? (d.late ? 'xs-late' : 'xs-ok') : d.state === 'miss' ? (draft ? 'xs-draft' : 'xs-miss') : 'xs-off';
+                const state = d.state === 'ok' ? (d.late ? 'xs-late' : 'xs-ok') : d.state === 'miss' ? (draft ? 'xs-draft' : 'xs-miss') : d.state === 'pending' ? 'xs-pend' : 'xs-off';
                 const cls = `xs-d ${state}${d.isToday ? ' xs-today' : ''}${d.date === xs.sel ? ' xs-sel' : ''}`;
                 const head = `<span aria-hidden="true">${d.dow}</span><b aria-hidden="true">${d.dom}</b>`;
                 if (d.state !== 'miss') return `<li><div class="${cls}" role="img" aria-label="${dayAria(d)}">${head}${icon(stateIcon(d))}${d.label ? `<span class="xs-t" aria-hidden="true">${d.label}</span>` : ''}</div></li>`;
@@ -3090,7 +3103,7 @@
                     ${picker}
                     <div class="xs-due" title="เวรของสัปดาห์ถัดไป (จ. - อา.) ส่งภายในวันศุกร์ 20:00 น. ส่งหลังจากนั้นยังลงเวลาได้ แต่ติดป้ายส่งช้า">${icon('clock')}<span>เวรสัปดาห์หน้า ส่งภายใน <b>${DEADLINE_LABEL}</b></span></div>
                     ${action}
-                    <div class="xs-legend" aria-hidden="true"><span>${icon('check')} ส่งแล้ว</span><span>${icon('plus')} ยังไม่ส่ง</span><span>${icon('cup')} หยุด/ลา</span><span>${icon('clock')} ส่งช้า</span></div>`;
+                    <div class="xs-legend" aria-hidden="true"><span>${icon('check')} ส่งแล้ว</span><span>${icon('plus')} ยังไม่ส่ง</span><span>${icon('cup')} หยุด/ลา</span>${days.some(d => d.state === 'pending') ? `<span>${icon('hourglass')} รออนุมัติลา</span>` : ''}<span>${icon('clock')} ส่งช้า</span></div>`;
         }
         const xsFocus = (sel) => document.querySelector(`#externStrip ${sel}`)?.focus({ preventScroll: true });
 
@@ -3387,26 +3400,44 @@
                 ...(startTime && endTime ? { reqStartTime: startTime, reqEndTime: endTime } : {})
             });
 
-            let lateDays = 0;
+            let lateDays = 0, editedDays = 0;
             if (isWorkSchedule) {
                 let c = new Date(start), finish = new Date(end);
                 const shiftDetail = externOff ? DAY_OFF_DETAIL : `⏰ ${startTime} - ${endTime}`;
                 const batchPromises = [];
+                // Extern only: what is on the roster for those days decides between a hand-in
+                // (can be late) and a change (keeps its marks, "แก้เวร" after the deadline)
+                const onRoster = {};
+                if (externUser) {
+                    const had = await getDocs(query(collection(db, "schedules"),
+                        where("userId", "==", currentUser.lineUserId), where("date", ">=", start), where("date", "<=", end)));
+                    had.docs.forEach(d => { const v = d.data(); if (v.date) onRoster[v.date] = v; });
+                }
+                const startedMs = accountStartMs(currentUser);   // first 7 days of the account: nothing is late
 
                 while (c <= finish) {
                     let ds = c.toLocaleDateString('sv');
                     batchPromises.push(setDoc(doc(db, "schedules", `${currentUser.lineUserId}_${ds}`), {
                         userId: currentUser.lineUserId, name: currentUser.name, date: ds, shiftDetail: shiftDetail,
                         reason: finalReason, attachLink: attachLink || '', timestamp: serverTimestamp(),
-                        // Extern only: lateSubmit / submitBatch / submitDeadline + when it was sent
-                        ...(externUser ? { ...submitStamp(ds, sentAtMs), submittedAt: serverTimestamp() } : {})
+                        // Extern only: lateSubmit / submitBatch / submitDeadline + when it was sent,
+                        // or - for a change - the marks it already had + editedAfterDeadline / editedAt
+                        ...(externUser ? {
+                            ...stampFor(ds, sentAtMs, onRoster[ds], startedMs),
+                            submittedAt: onRoster[ds]?.submittedAt || serverTimestamp(),
+                            ...(onRoster[ds] ? { editedAt: serverTimestamp() } : {})
+                        } : {})
                     }));
-                    if (externUser && submitStamp(ds, sentAtMs).lateSubmit) lateDays++;
+                    if (externUser) {
+                        const st = stampFor(ds, sentAtMs, onRoster[ds], startedMs);
+                        if (!onRoster[ds] && st.lateSubmit) lateDays++;
+                        if (onRoster[ds] && st.editedAfterDeadline) editedDays++;
+                    }
                     c.setDate(c.getDate() + 1);
                 }
                 await Promise.all(batchPromises);
             }
-            return { lateDays };
+            return { lateDays, editedDays };
         }
 
         window.submitLeaveRequest = async () => {
@@ -3481,8 +3512,9 @@
             }
 
             try {
-                const { lateDays } = await writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff });
+                const { lateDays, editedDays } = await writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff });
                 if (!isWorkSchedule) Swal.fire('ส่งคำขอแล้ว', 'กรุณารอแอดมินอนุมัติ', 'success');
+                else if (!lateDays && editedDays) Swal.fire('บันทึกแล้ว · แก้เวร', `อนุมัติอัตโนมัติ การแก้ไม่นับเป็นส่งช้า<br><small class="text-muted">แก้หลังกำหนด (${DEADLINE_LABEL}) ${editedDays} วัน ระบบติดป้าย "แก้เวร" ให้แอดมินเห็น</small>`, 'info');
                 else if (lateDays) Swal.fire('บันทึกแล้ว · ส่งช้า', `อนุมัติอัตโนมัติ ลงเวลาได้ตามปกติ<br><small class="text-muted">ส่งหลังกำหนด (${DEADLINE_LABEL}) ${lateDays} วัน ระบบติดป้าย "ส่งช้า" ไว้</small>`, 'warning');
                 else Swal.fire('สำเร็จ', externOff ? 'บันทึกวันหยุดเรียบร้อย' : 'บันทึกเวลาปฏิบัติงานเรียบร้อย (อนุมัติอัตโนมัติ)', 'success');
 

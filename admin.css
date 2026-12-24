@@ -1587,11 +1587,14 @@ thead th {
 .xs-dot-late { background: #b26a00; color: #fff; }
 .xs-dot-miss { background: #fff; border: 1.5px dashed #e06a6a; color: #b32020; }
 .xs-dot-off { background: #e2e6ee; color: #5d6577; }
+.xs-dot-pend { background: #ffe9a8; border: 1.5px solid #e0b43a; color: #6b4a00; }
 .xs-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; margin-left: 4px; }
 .xs-pill .xs-ico { vertical-align: 0; }
 .xs-pill-miss { background: #fdeaea; color: #b32020; }
 .xs-pill-ok { background: #e6f6ec; color: #0c6b3a; }
 .xs-pill-late { background: #fff4e0; color: #8a5200; }
+.xs-pill-pend { background: #fff3c4; color: #6b4a00; }
+.xs-pill-edit { background: #eaf0ff; color: #1f3fa8; }
 .xs-na { color: #5d6577; font-size: 0.85rem; white-space: nowrap; }
 .xs-legend { font-size: 0.8rem; color: #5a6478; padding: 8px 12px; }
 .xs-legend .xs-ico { vertical-align: -2px; }
