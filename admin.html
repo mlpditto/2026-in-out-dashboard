@@ -17,7 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <link rel="stylesheet" href="admin.css?v=4.04">
+    <link rel="stylesheet" href="admin.css?v=4.05">
 </head>
 
 <body>
@@ -72,7 +72,7 @@
                         </li>
                     </ul>
                 </div>
-                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.04</span>
+                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.05</span>
                 <div class="dropdown">
                     <button class="btn btn-light rounded-pill border d-flex align-items-center gap-2 px-3"
                         data-bs-toggle="dropdown"><img id="adminProfilePic" src="https://via.placeholder.com/30"
@@ -166,6 +166,10 @@
 
             <!-- Tab Content Sections -->
             <div id="tabAttendance" class="tab-section">
+                <!-- v4.05 (daily page redesign, stage 1): what needs the admin today, most urgent
+                     first. Filled by renderAttTodo() in admin.js; shown only when the date picked
+                     is today. Every button opens something the page already had. -->
+                <section id="attTodo" class="att-todo" aria-label="ต้องจัดการ" aria-live="polite" hidden></section>
                 <div class="card shadow-sm border-0 mb-4">
                     <div class="card-body">
                         <div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
@@ -1249,7 +1253,7 @@
         };
     </script>
 
-    <script type="module" src="admin.js?v=4.04"></script>
+    <script type="module" src="admin.js?v=4.05"></script>
 </body>
 
 </html>
