@@ -12,10 +12,9 @@ service firebase.storage {
     // 🔒 Everything else: admin only
     match /{allPaths=**} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && (
-        request.auth.token.email == 'medlifeplus@gmail.com' ||
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
-      );
+      // admin = a document in Firestore /admins/{uid}; no e-mail address in this file
+      allow write: if request.auth != null
+        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
   }
 }

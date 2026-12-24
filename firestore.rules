@@ -11,11 +11,13 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // Helper functions
+    // An admin is an account whose Firebase uid has a document in /admins. No e-mail
+    // address is written in this file: the list lives in the database only.
+    // Before deploying this version, /admins/{uid of every admin} must already exist,
+    // or the admin panel is locked out (see ADMINS.md for the order and the way back).
     function isAdmin() {
-      return request.auth != null && (
-        request.auth.token.email == 'medlifeplus@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     // The custom token minted by lineLogin uses the LINE user id as the uid, so this is

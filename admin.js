@@ -16,7 +16,6 @@ const firebaseConfig = {
     appId: "1:846266395224:web:44d1dfe11692f33ca5f82d",
     measurementId: "G-WN14VJSG17"
 };
-const FALLBACK_ADMIN = "medlifeplus@gmail.com";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -53,14 +52,17 @@ const Toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: 
 // --- 🔓 AUTH ---
 onAuthStateChanged(auth, async (user) => {
     if (user) {
-        // Double check: Fallback Email OR Firestore 'admins' collection
-        let isAuthorized = (user.email === FALLBACK_ADMIN);
-
-        if (!isAuthorized) {
-            try {
-                const adminDoc = await getDoc(doc(db, "admins", user.uid));
-                if (adminDoc.exists()) isAuthorized = true;
-            } catch (e) { console.error("Admin check failed:", e); }
+        // v4.09: an admin is an account with a document in Firestore /admins/{uid}. No
+        // e-mail address is written in this file any more (see ADMINS.md).
+        let isAuthorized = false, checkFailed = false;
+        try {
+            const adminDoc = await getDoc(doc(db, "admins", user.uid));
+            isAuthorized = adminDoc.exists();
+        } catch (e) {
+            // "permission-denied" is the rules saying "not an admin"; anything else (no
+            // network, service down) is a check that did not finish - say so, do not call
+            // it a refusal.
+            if (e?.code !== 'permission-denied') { checkFailed = true; console.error("Admin check failed:", e); }
         }
 
         if (isAuthorized) {
@@ -87,8 +89,17 @@ onAuthStateChanged(auth, async (user) => {
                 loadData();
             }, 60000); // Auto refresh every 1 min
         } else {
+            const uid = user.uid;
             await signOut(auth);
-            Swal.fire('Access Denied', 'คุณไม่มีสิทธิ์เข้าถึงส่วนนี้', 'error');
+            if (checkFailed) {
+                Swal.fire('ตรวจสิทธิ์ไม่สำเร็จ', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองเข้าสู่ระบบอีกครั้ง', 'warning');
+            } else {
+                // the uid is what the owner needs to add this account to the admin list
+                Swal.fire({
+                    icon: 'error', title: 'Access Denied',
+                    html: `คุณไม่มีสิทธิ์เข้าถึงส่วนนี้<div class="small text-muted mt-2">บัญชีนี้ไม่อยู่ในรายชื่อแอดมิน<br>รหัสบัญชี (UID): <code style="user-select:all">${esc(uid)}</code></div>`
+                });
+            }
         }
     } else {
         document.getElementById('loginPage').classList.remove('hidden');
