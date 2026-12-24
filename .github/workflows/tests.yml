@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   extern-shift-rules:
-    name: Extern shift rules (unit)
+    name: Unit tests (Extern shifts, shop distance)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test test/extern-shift.test.mjs
+      - run: node --test test/extern-shift.test.mjs test/site-distance.test.mjs
 
   firestore-rules:
     name: Firestore rules (emulator)
