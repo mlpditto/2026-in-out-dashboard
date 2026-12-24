@@ -812,154 +812,144 @@
         </div>
     </div>
 
-    <div class="modal fade" id="editUserModal" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content border-0 shadow">
+    <!-- v4.07: edit-staff modal, new layout. Every field id is the same as before and
+         saveEditUser() reads the same inputs, so what is saved did not change. -->
+    <div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserTitle">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow es-modal">
                 <div class="modal-header border-0 bg-white">
-                    <h5 class="modal-title fw-bold">👤 แก้ไขข้อมูลพนักงาน</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title fw-bold" id="editUserTitle">แก้ไขข้อมูลพนักงาน</h5>
+                    <button type="button" class="btn-close es-close" data-bs-dismiss="modal" aria-label="ปิด"></button>
                 </div>
-                <div class="modal-body p-4 pt-0">
+                <div class="modal-body pt-0">
                     <input type="hidden" id="editUserId">
 
-                    <!-- Profile Picture Section -->
-                    <div class="mb-4 d-flex align-items-center justify-content-center gap-4">
-                        <div class="text-center">
-                            <div class="position-relative d-inline-block cursor-pointer"
-                                onclick="document.getElementById('profileUploadInput').click()"
-                                title="คลิกเพื่ออัพโหลดรูปใหม่">
-                                <img id="editUserImg" src="https://via.placeholder.com/80"
-                                    class="rounded-circle border shadow-sm"
-                                    style="width: 80px; height: 80px; object-fit: cover;">
-                                <div class="position-absolute bottom-0 end-0 bg-primary text-white rounded-circle shadow-sm d-flex align-items-center justify-content-center"
-                                    style="width:28px; height:28px; border: 2px solid #fff;">
-                                    <i class="bi bi-camera-fill" style="font-size: 0.85rem;"></i>
-                                </div>
-                            </div>
-                            <input type="file" id="profileUploadInput" class="d-none" accept="image/*">
-
-                            <div id="profileUploadProgress" class="mx-auto mt-2 d-none" style="max-width: 150px;">
-                                <div class="progress" style="height: 6px;">
-                                    <div class="progress-bar progress-bar-striped progress-bar-animated bg-success"
-                                        role="progressbar" style="width: 0%"></div>
-                                </div>
-                                <small class="text-muted" style="font-size: 0.65rem;">กำลังอัพโหลด...</small>
-                            </div>
-
-                            <div class="mt-2 text-center" style="max-width: 150px;">
-                                <label class="small text-muted d-block mb-1">รูปโปรไฟล์ (URL)</label>
-                                <input type="text" id="editUserPicUrl" class="form-control form-control-sm text-center"
-                                    placeholder="https://example.com/photo.jpg"
-                                    oninput="onProfileUrlInput(this)">
-                                <input type="hidden" id="editUserPicData">
-                                <div id="editUserPicNote" class="small text-success mt-1 d-none"
-                                    style="font-size: 0.65rem; line-height: 1.2;">
-                                    <i class="bi bi-image me-1"></i>ใช้รูปที่อัพโหลดไว้ (เก็บในระบบ)
-                                </div>
-                            </div>
+                    <!-- who: picture, name, one status switch -->
+                    <div class="es-head">
+                        <button type="button" class="es-avatar" onclick="document.getElementById('profileUploadInput').click()"
+                            aria-label="อัปโหลดรูปโปรไฟล์ใหม่" title="อัปโหลดรูปใหม่">
+                            <img id="editUserImg" src="https://via.placeholder.com/80" alt="">
+                            <span class="es-cam" aria-hidden="true"><i class="bi bi-camera-fill"></i></span>
+                        </button>
+                        <input type="file" id="profileUploadInput" class="d-none" accept="image/*">
+                        <div class="es-who">
+                            <div class="es-name" id="editUserNameShow"></div>
+                            <button type="button" class="es-link" id="editUserMoreBtn" aria-expanded="false"
+                                aria-controls="editUserMore" onclick="toggleEditUserMore()">
+                                <i class="bi bi-pencil" aria-hidden="true"></i> แก้ชื่อ · ลิงก์รูป</button>
                         </div>
-
-                        <!-- Status & Department Column -->
-                        <div class="d-flex flex-column align-items-center" style="min-width: 150px;">
-                            <label class="small text-muted mb-2 fw-bold">สถานะพนักงาน</label>
-                            <div class="form-check form-switch fs-4 mb-0 d-flex align-items-center justify-content-center"
-                                style="margin-left: -5px;">
-                                <input class="form-check-input m-0" type="checkbox" role="switch"
-                                    id="editUserStatusToggle" style="cursor: pointer;" onchange="
-                                    const txt = document.getElementById('editUserStatusText');
-                                    txt.innerText = this.checked ? 'Active' : 'Inactive';
-                                    txt.className = this.checked ? 'badge bg-success mt-1' : 'badge bg-danger mt-1';
-                                ">
-                            </div>
-                            <span id="editUserStatusText" class="badge bg-success mt-1 mb-3"
-                                style="font-size: 0.7rem;">Active</span>
-
-                            <!-- Department Input -->
-                            <div class="w-100 mt-1">
-                                <div class="input-group input-group-sm shadow-sm"
-                                    style="border-radius: 8px; overflow: visible; border: 1px solid #e9ecef;">
-                                    <!-- Dropdown button inside input group -->
-                                    <button class="btn btn-light dropdown-toggle border-0 text-muted" type="button"
-                                        data-bs-toggle="dropdown" aria-expanded="false" style="background: #f8f9fa;">
-                                    </button>
-                                    <ul class="dropdown-menu shadow"
-                                        style="font-size: 0.85rem; min-width: 160px; border-radius: 12px; z-index: 1060;">
-                                        <li><a class="dropdown-item py-2" href="#"
-                                                onclick="event.preventDefault(); document.getElementById('editUserDept').value='General'">General</a>
-                                        </li>
-                                        <li><a class="dropdown-item py-2" href="#"
-                                                onclick="event.preventDefault(); document.getElementById('editUserDept').value='Pharmacy'">Pharmacy</a>
-                                        </li>
-                                        <li><a class="dropdown-item py-2" href="#"
-                                                onclick="event.preventDefault(); document.getElementById('editUserDept').value='IT'">IT</a>
-                                        </li>
-                                        <li><a class="dropdown-item py-2" href="#"
-                                                onclick="event.preventDefault(); document.getElementById('editUserDept').value='Admin'">Admin</a>
-                                        </li>
-                                        <li><a class="dropdown-item py-2" href="#"
-                                                onclick="event.preventDefault(); document.getElementById('editUserDept').value='Sales'">Sales</a>
-                                        </li>
-                                        <li><a class="dropdown-item py-2" href="#"
-                                                onclick="event.preventDefault(); document.getElementById('editUserDept').value='Pharmacist Extern'">Pharmacist
-                                                Extern</a></li>
-                                    </ul>
-                                    <input type="text" id="editUserDept"
-                                        class="form-control text-center border-0 bg-light" placeholder="ระบุแผนก"
-                                        style="font-size: 0.85rem;" autocomplete="off">
-                                </div>
-                            </div>
+                        <label class="es-status" for="editUserStatusToggle">
+                            <span class="form-check form-switch m-0 p-0">
+                                <input class="form-check-input m-0 float-none" type="checkbox" role="switch"
+                                    id="editUserStatusToggle" aria-describedby="editUserStatusText"
+                                    aria-label="สถานะพนักงาน" onchange="syncEditUserStatus()">
+                            </span>
+                            <span id="editUserStatusText" class="es-state on">ใช้งานอยู่</span>
+                        </label>
+                    </div>
+                    <div id="profileUploadProgress" class="mt-2 d-none">
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-success"
+                                role="progressbar" style="width: 0%"></div>
                         </div>
+                        <small class="text-muted">กำลังอัพโหลด...</small>
+                    </div>
+                    <div id="editUserPicNote" class="es-note text-success d-none">
+                        <i class="bi bi-image me-1"></i>ใช้รูปที่อัพโหลดไว้ (เก็บในระบบ)
                     </div>
 
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <div class="form-floating"><input type="text" id="editEmpId" class="form-control"
-                                    placeholder="รหัส"><label>รหัสพนักงาน</label></div>
-                        </div>
-                        <div class="col-6">
-                            <div class="form-floating"><input type="tel" id="editUserPhone" class="form-control"
-                                    placeholder="เบอร์โทร"><label>เบอร์โทร</label></div>
-                        </div>
+                    <!-- folded: name and picture link -->
+                    <div id="editUserMore" class="es-more d-none">
+                        <label class="es-line">
+                            <span class="es-ic es-bl" aria-hidden="true"><i class="bi bi-person"></i></span>
+                            <input type="text" id="editUserName" placeholder="ชื่อ-นามสกุล" aria-label="ชื่อ-นามสกุล"
+                                autocomplete="off" oninput="syncEditUserName()">
+                        </label>
+                        <label class="es-line">
+                            <span class="es-ic es-bl" aria-hidden="true"><i class="bi bi-link-45deg"></i></span>
+                            <input type="text" id="editUserPicUrl" placeholder="ลิงก์รูป เช่น https://example.com/photo.jpg"
+                                aria-label="ลิงก์รูปโปรไฟล์" autocomplete="off" oninput="onProfileUrlInput(this)">
+                        </label>
+                        <input type="hidden" id="editUserPicData">
                     </div>
-                    <div class="form-floating mb-3"><input type="text" id="editUserName" class="form-control"
-                            placeholder="ชื่อ"><label>ชื่อ-นามสกุล</label></div>
 
-                    <div class="form-floating mb-3"><input type="text" id="editTaskClockIn" class="form-control"
-                            placeholder="ข้อความ"><label>แจ้งเตือนเมื่อเข้างาน</label></div>
-
-                    <div class="form-floating mb-3"><input type="text" id="editTaskClockOut" class="form-control"
-                            placeholder="ข้อความ"><label>แจ้งเตือนเมื่อออกงาน</label></div>
-                    <div class="mb-3 px-1">
-                        <div class="form-check form-switch border p-2 rounded-3 text-start bg-light shadow-sm">
-                            <input class="form-check-input ms-2 me-2 focus-ring" type="checkbox" role="switch"
-                                id="editEnableCash" style="cursor: pointer;">
-                            <label class="form-check-label user-select-none w-100" for="editEnableCash"
-                                style="cursor: pointer;">
-                                <i class="bi bi-cash-stack text-success me-1"></i> อนุญาตให้ใช้ระบบส่งยอดเงินประจำกะ
-                            </label>
-                        </div>
+                    <div class="es-sec" id="editDeptLabel">แผนก</div>
+                    <div class="es-chips" id="editDeptChips" role="group" aria-labelledby="editDeptLabel">
+                        <button type="button" class="es-chip" data-dept="Pharmacy" aria-pressed="false"
+                            onclick="pickEditDept('Pharmacy')"><i class="bi bi-capsule" aria-hidden="true"></i> Pharmacy</button>
+                        <button type="button" class="es-chip" data-dept="Pharmacist Extern" aria-pressed="false"
+                            title="Pharmacist Extern" onclick="pickEditDept('Pharmacist Extern')"><i class="bi bi-mortarboard-fill" aria-hidden="true"></i> Extern</button>
+                        <button type="button" class="es-chip" data-dept="General" aria-pressed="false"
+                            onclick="pickEditDept('General')">General</button>
+                        <button type="button" class="es-chip" data-dept="CAFE" aria-pressed="false"
+                            onclick="pickEditDept('CAFE')"><i class="bi bi-cup-hot-fill" aria-hidden="true"></i> CAFE</button>
+                        <button type="button" class="es-chip" data-dept="" aria-pressed="false" aria-controls="editDeptOther"
+                            onclick="pickEditDept(null)"><i class="bi bi-plus-lg" aria-hidden="true"></i> อื่น ๆ</button>
                     </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <div class="form-floating"><input type="date" id="editStartDate"
-                                    class="form-control"><label>วันที่เริ่มงาน</label></div>
-                        </div>
-                        <div class="col-6">
-                            <div class="form-floating"><input type="date" id="editEndDate"
-                                    class="form-control"><label>สิ้นสุดงาน</label></div>
-                        </div>
+                    <label class="es-line es-line-top d-none" id="editDeptOther">
+                        <span class="es-ic es-bl" aria-hidden="true"><i class="bi bi-building"></i></span>
+                        <input type="text" id="editUserDept" placeholder="พิมพ์ชื่อแผนก เช่น IT, Admin, Sales"
+                            aria-label="ชื่อแผนก" autocomplete="off" oninput="syncEditDept()">
+                    </label>
+                    <div class="es-note d-none" id="editDeptSaved"></div>
+
+                    <div class="es-sec">ติดต่อ</div>
+                    <div class="es-g2">
+                        <label class="es-line">
+                            <span class="es-ic es-bl" aria-hidden="true"><i class="bi bi-hash"></i></span>
+                            <input type="text" id="editEmpId" placeholder="รหัสพนักงาน" aria-label="รหัสพนักงาน" autocomplete="off">
+                        </label>
+                        <label class="es-line">
+                            <span class="es-ic es-gr" aria-hidden="true"><i class="bi bi-telephone-fill"></i></span>
+                            <input type="tel" id="editUserPhone" placeholder="เบอร์โทร" aria-label="เบอร์โทร" autocomplete="off">
+                        </label>
+                    </div>
+
+                    <div class="es-sec">ข้อความที่พนักงานเห็นตอนลงเวลา <span class="es-opt">(ไม่ใส่ก็ได้)</span></div>
+                    <label class="es-line">
+                        <span class="es-ic es-gr" aria-hidden="true"><i class="bi bi-box-arrow-in-right"></i></span>
+                        <input type="text" id="editTaskClockIn" placeholder="ตอนเข้างาน เช่น เช็กอุณหภูมิตู้เย็นยา"
+                            aria-label="ข้อความตอนเข้างาน" autocomplete="off">
+                    </label>
+                    <label class="es-line">
+                        <span class="es-ic es-rd" aria-hidden="true"><i class="bi bi-box-arrow-left"></i></span>
+                        <input type="text" id="editTaskClockOut" placeholder="ตอนออกงาน เช่น ปิดแอร์ ล็อกตู้ยา"
+                            aria-label="ข้อความตอนออกงาน" autocomplete="off">
+                    </label>
+
+                    <div class="es-sec">สิทธิ์</div>
+                    <label class="es-line es-row" for="editEnableCash">
+                        <span class="es-ic es-ye" aria-hidden="true"><i class="bi bi-cash-stack"></i></span>
+                        <span class="es-grow">ส่งยอดเงินประจำกะ</span>
+                        <span class="form-check form-switch m-0 p-0">
+                            <input class="form-check-input m-0 float-none" type="checkbox" role="switch" id="editEnableCash">
+                        </span>
+                    </label>
+
+                    <div class="es-sec">ช่วงทำงาน</div>
+                    <div class="es-line es-dates">
+                        <span class="es-ic es-bl" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
+                        <label class="es-date">
+                            <span class="es-date-t" id="editStartDateShow" aria-hidden="true"></span>
+                            <input type="date" id="editStartDate" aria-label="วันที่เริ่มงาน"
+                                onchange="syncEditUserDates()" onclick="openEditDatePicker(this)">
+                        </label>
+                        <span class="es-to" aria-hidden="true">ถึง</span>
+                        <label class="es-date es-date-end">
+                            <span class="es-date-t" id="editEndDateShow" aria-hidden="true"></span>
+                            <input type="date" id="editEndDate" aria-label="วันที่สิ้นสุดงาน"
+                                onchange="syncEditUserDates()" onclick="openEditDatePicker(this)">
+                        </label>
                     </div>
                 </div>
-                <div class="modal-footer border-0 bg-light d-flex justify-content-between">
-                    <button type="button"
-                        class="btn btn-outline-primary btn-sm rounded-circle d-flex align-items-center justify-content-center"
-                        style="width: 32px; height: 32px;" onclick="previewSpecificUser()"
+                <div class="modal-footer border-0 bg-light es-foot">
+                    <button type="button" class="btn es-btn es-btn-line" onclick="previewSpecificUser()"
                         title="ดูมุมมองของพนักงาน (LIFF Preview)">
-                        <i class="bi bi-phone"></i>
+                        <i class="bi bi-phone" aria-hidden="true"></i> ดูหน้าพนักงาน
                     </button>
-                    <div>
-                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">ยกเลิก</button>
-                        <button type="button" class="btn btn-primary px-4" onclick="saveEditUser()">บันทึก</button>
+                    <div class="es-foot-r">
+                        <button type="button" class="btn btn-light es-btn" data-bs-dismiss="modal">ยกเลิก</button>
+                        <button type="button" class="btn btn-primary es-btn px-4" onclick="saveEditUser()">บันทึก</button>
                     </div>
                 </div>
             </div>

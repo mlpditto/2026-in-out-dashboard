@@ -3329,6 +3329,85 @@ window.editUserRoleDirectly = async (uid) => {
         }
     }
 };
+// v4.07: edit-staff modal, display helpers only. The fields keep their ids and
+// saveEditUser() below still reads the same inputs, so what is saved is unchanged.
+const EDIT_DEPT_CHIPS = [
+    ['Pharmacist Extern', (d) => isExternDept(d)],
+    ['Pharmacy', (d) => /pharmacy/i.test(d)],
+    ['General', (d) => /general|ทั่วไป/i.test(d)],
+    ['CAFE', (d) => /cafe|คาเฟ่/i.test(d)]
+];
+// which chip a stored department belongs to ('' = none of them, the "อื่น ๆ" chip)
+const editDeptChipOf = (dept) => {
+    const d = String(dept || '').trim();
+    if (!d || /intern/i.test(d)) return '';
+    return (EDIT_DEPT_CHIPS.find(([, is]) => is(d)) || [''])[0];
+};
+let editDeptTyping = false;   // "อื่น ๆ" was pressed: keep the text box open while typing
+window.syncEditDept = () => {
+    const input = document.getElementById('editUserDept');
+    const chip = editDeptTyping ? '' : editDeptChipOf(input.value);
+    document.querySelectorAll('#editDeptChips .es-chip').forEach(b => {
+        const on = b.dataset.dept === chip;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+    });
+    document.getElementById('editDeptOther').classList.toggle('d-none', chip !== '');
+    // an older record can hold the name in another spelling, such as with an emoji in front:
+    // it is shown under its chip and saved as it is unless the admin picks a chip
+    const saved = document.getElementById('editDeptSaved');
+    const differs = chip !== '' && input.value !== chip;
+    saved.classList.toggle('d-none', !differs);
+    saved.textContent = differs ? `ค่าที่บันทึกอยู่: ${input.value} (กดชิปเพื่อเปลี่ยน)` : '';
+};
+window.pickEditDept = (value) => {
+    const input = document.getElementById('editUserDept');
+    if (value === null) {            // "อื่น ๆ": type a department by hand
+        editDeptTyping = true;       // the current name stays until something is typed over it
+        syncEditDept();
+        input.focus();
+        input.select();
+        return;
+    }
+    editDeptTyping = false;
+    input.value = value;             // Extern chip stores "Pharmacist Extern", as before
+    syncEditDept();
+};
+window.syncEditUserStatus = () => {
+    const on = document.getElementById('editUserStatusToggle').checked;
+    const txt = document.getElementById('editUserStatusText');
+    txt.innerText = on ? 'ใช้งานอยู่' : 'ปิดใช้งาน';
+    txt.className = on ? 'es-state on' : 'es-state off';
+};
+window.syncEditUserName = () => {
+    const name = document.getElementById('editUserName').value.trim();
+    const show = document.getElementById('editUserNameShow');
+    show.textContent = name || 'ยังไม่ได้ใส่ชื่อ';
+    show.classList.toggle('es-empty', !name);
+};
+window.toggleEditUserMore = (open) => {
+    const box = document.getElementById('editUserMore');
+    const btn = document.getElementById('editUserMoreBtn');
+    const show = typeof open === 'boolean' ? open : box.classList.contains('d-none');
+    box.classList.toggle('d-none', !show);
+    btn.setAttribute('aria-expanded', String(show));
+    if (show && typeof open !== 'boolean') document.getElementById('editUserName').focus();
+};
+const TH_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const thaiShortDate = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? `${Number(m[3])} ${TH_MONTHS_SHORT[Number(m[2]) - 1]} ${Number(m[1]) + 543}` : '';
+};
+window.syncEditUserDates = () => {
+    [['editStartDate', 'editStartDateShow'], ['editEndDate', 'editEndDateShow']].forEach(([id, showId]) => {
+        const text = thaiShortDate(document.getElementById(id).value);
+        const show = document.getElementById(showId);
+        show.textContent = text || 'ยังไม่กำหนด';
+        show.classList.toggle('es-empty', !text);
+    });
+};
+window.openEditDatePicker = (el) => { try { el.showPicker(); } catch (e) { /* the browser opens its own */ } };
+
 window.openEditUser = (id) => {
     const u = window.allUserData[id]; if (!u) { console.warn('User not found:', id); return; }
     // Store the Firestore docId for saving, not the lineUserId key
@@ -3344,8 +3423,7 @@ window.openEditUser = (id) => {
     const statusText = document.getElementById('editUserStatusText');
     if (statusToggle && statusText) {
         statusToggle.checked = (statusVal === 'Approved');
-        statusText.innerText = statusToggle.checked ? 'Active' : 'Inactive';
-        statusText.className = statusToggle.checked ? 'badge bg-success mt-1' : 'badge bg-danger mt-1';
+        syncEditUserStatus();
     }
     document.getElementById('editTaskClockIn').value = u.taskClockIn || '';
     document.getElementById('editTaskClockOut').value = u.taskClockOut || '';
@@ -3375,6 +3453,12 @@ window.openEditUser = (id) => {
             }
         };
     }
+    // v4.07: bring the display parts of the new layout in line with the fields
+    syncEditUserName();
+    editDeptTyping = false;
+    syncEditDept();
+    syncEditUserDates();
+    toggleEditUserMore(!u.name);   // name and picture link stay folded unless the name is empty
     editModal.show();
 };
 window.saveEditUser = async () => {
