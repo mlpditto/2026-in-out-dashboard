@@ -80,11 +80,11 @@
 
 ### 2) ระบบ Admin — `admin.html`
 
-ฝั่งผู้ดูแลระบบเข้าใช้งานผ่าน **Google Sign-In** (จำกัดเฉพาะอีเมลที่กำหนด)
+ฝั่งผู้ดูแลระบบเข้าใช้งานผ่าน **Google Sign-In** (จำกัดเฉพาะบัญชีในรายชื่อแอดมิน)
 
 #### 🔐 การเข้าสู่ระบบ
 - Login ด้วย Google Account ผ่าน Firebase Auth
-- จำกัดสิทธิ์เฉพาะ `medlifeplus@gmail.com`
+- จำกัดสิทธิ์เฉพาะบัญชีที่อยู่ในรายชื่อแอดมิน (collection `admins` ใน Firestore ดู `ADMINS.md`)
 - แสดง Profile Picture + ชื่อแอดมินที่ Navbar
 
 #### 🏠 Dashboard Header — Global Pastel Stats Cards

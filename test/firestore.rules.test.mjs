@@ -45,8 +45,12 @@ const employee = () => testEnv.authenticatedContext(UID).firestore();
 const colleague = () => testEnv.authenticatedContext(OTHER).firestore();
 // What a scraper looks like, and what the LIFF page looked like before Layer 2
 const anon = () => testEnv.unauthenticatedContext().firestore();
-// The admin panel: signed in with the allow-listed Google account
-const admin = () => testEnv.authenticatedContext('admin-uid', { email: 'medlifeplus@gmail.com' }).firestore();
+// The admin panel: a Google account whose uid has a document in /admins (seeded below).
+// Every address in this file is made up (example.com) - no real account is named here.
+const ADMIN_UID = 'admin-uid';
+const admin = () => testEnv.authenticatedContext(ADMIN_UID, { email: 'owner@example.com', email_verified: true }).firestore();
+// A Google account that signed in to the admin page but is not on the list
+const stranger = () => testEnv.authenticatedContext('stranger-uid', { email: 'someone@example.com', email_verified: true }).firestore();
 
 async function seed(fn) {
     await testEnv.withSecurityRulesDisabled(async (ctx) => { await fn(ctx.firestore()); });
@@ -59,6 +63,8 @@ const userDoc = {
 
 async function seedFixtures() {
     await seed(async (db) => {
+        // the admin list: one document per admin, keyed by the Firebase uid
+        await setDoc(doc(db, 'admins', ADMIN_UID), { note: 'owner', addedAt: '2026-12-24' });
         await setDoc(doc(db, 'users', UID), userDoc);
         await setDoc(doc(db, 'users', OTHER), { ...userDoc, lineUserId: OTHER, name: 'คนอื่น' });
         // still waiting for approval - the interesting case for self-escalation
@@ -364,9 +370,60 @@ describe('admins', () => {
     test('an admin can read it', async () => {
         await assertSucceeds(getDoc(doc(admin(), 'admins', 'admin-uid')));
     });
+
+    // The admin list is the only thing that makes an admin: these pin that nothing else does.
+    test('a signed-in Google account that is not on the list gets nothing', async () => {
+        await assertFails(getDocs(collection(stranger(), 'users')));
+        await assertFails(getDoc(doc(stranger(), 'attendance', `a-${UID}`)));
+        await assertFails(updateDoc(doc(stranger(), 'leave_requests', `l-${UID}`), { status: 'Approved' }));
+        await assertFails(getDoc(doc(stranger(), 'admins', 'stranger-uid')));
+        await assertFails(getDoc(doc(stranger(), 'admins', ADMIN_UID)));
+    });
+
+    test('an e-mail address alone grants nothing, whatever it says', async () => {
+        // same address as the admin, different uid, no document: the address is not the key
+        const sameMail = testEnv.authenticatedContext('copycat-uid', { email: 'owner@example.com', email_verified: true }).firestore();
+        await assertFails(getDocs(collection(sameMail, 'users')));
+        await assertFails(deleteDoc(doc(sameMail, 'users', UID)));
+    });
+
+    test('an admin with no e-mail claim at all is still an admin', async () => {
+        const noMail = testEnv.authenticatedContext(ADMIN_UID).firestore();
+        await assertSucceeds(getDocs(collection(noMail, 'users')));
+    });
+
+    test('nobody can put themselves on the list', async () => {
+        await assertFails(setDoc(doc(stranger(), 'admins', 'stranger-uid'), { note: 'me' }));
+        await assertFails(setDoc(doc(employee(), 'admins', UID), { note: 'me' }));
+        await assertFails(setDoc(doc(anon(), 'admins', 'anyone'), { note: 'me' }));
+        await assertFails(deleteDoc(doc(stranger(), 'admins', ADMIN_UID)));
+    });
+
+    test('an admin adds a second admin, who then works, and removes them again', async () => {
+        const second = () => testEnv.authenticatedContext('second-uid', { email: 'second@example.com' }).firestore();
+        await assertFails(getDocs(collection(second(), 'users')));
+        await assertSucceeds(setDoc(doc(admin(), 'admins', 'second-uid'), { note: 'backup' }));
+        await assertSucceeds(getDocs(collection(second(), 'users')));
+        await assertSucceeds(deleteDoc(doc(admin(), 'admins', 'second-uid')));
+        await assertFails(getDocs(collection(second(), 'users')));
+    });
 });
 
 test('the deployed rules file is the one under test', () => {
     const rules = readFileSync(RULES_FILE, 'utf8');
     assert.ok(rules.includes('function isSelf('), 'expected the isSelf() helper that scopes reads to their owner');
+});
+
+// The repository is public: no rules file may name an account. Admins live in /admins only.
+test('no rules file contains an e-mail address or tests the e-mail claim', () => {
+    for (const file of [RULES_FILE, 'storage.rules']) {
+        const rules = readFileSync(file, 'utf8');
+        assert.ok(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(rules), `${file} contains an e-mail address`);
+        assert.ok(!/token\.email/.test(rules), `${file} still decides by the e-mail claim`);
+    }
+    // page code and docs: no personal mailbox address (package@version in CDN links is fine)
+    for (const file of ['admin.js', 'admin.html', 'index.html', 'login.html', 'README.md', 'ADMINS.md']) {
+        const text = readFileSync(file, 'utf8');
+        assert.ok(!/@(gmail|googlemail|hotmail|outlook|yahoo|icloud|live)\./i.test(text), `${file} contains a personal e-mail address`);
+    }
 });
