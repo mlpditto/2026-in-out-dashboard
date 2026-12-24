@@ -1,5 +1,6 @@
 import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
 import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.06';
+import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -1940,6 +1941,14 @@ window.loadData = async () => {
         const bg = v.type === 'เข้างาน' ? 'bg-success' : 'bg-danger';
         // v4.02: visible words next to the icons, so tablet users don't have to guess
         const map = v.mapUrl ? `<a href="${v.mapUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-light border text-primary row-act" aria-label="ดูแผนที่ของ ${esc(v.name || '')}"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i> <span class="row-act-label">แผนที่</span></a>` : '-';
+        // v4.08: where the stamp was made. Off-site clock-in = red badge (and a card in
+        // "ต้องจัดการ"), off-site clock-out = a light badge only, no position = "ไม่มีตำแหน่ง".
+        const place = placeCheck(v.location, deptText);
+        const placeCell = place.state === 'none' ? '<span class="att-noloc">ไม่มีตำแหน่ง</span>' : map;
+        const placeBadge = place.state !== 'out' ? ''
+            : v.type === 'เข้างาน'
+                ? `<div class="mt-1"><span class="att-place att-place-in" title="ห่างจากหมุด${esc(place.site.label)} ${fmtDistance(place.meters)}"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i> เข้านอกร้าน · ${fmtDistance(place.meters)}</span></div>`
+                : `<div class="mt-1"><span class="att-place att-place-out" title="ห่างจากหมุด${esc(place.site.label)} ${fmtDistance(place.meters)}"><i class="bi bi-geo-alt" aria-hidden="true"></i> ออกนอกร้าน · ${fmtDistance(place.meters)}</span></div>`;
         const hoursHtml = getHoursHtml(v, userTodayHours[v.userId]);
 
         // Highlight row if user is currently IN
@@ -1981,9 +1990,10 @@ window.loadData = async () => {
                 <span class="badge ${bg} bg-opacity-10 text-${bg.split('-')[1]} badge-pill"><span class="status-dot ${bg}"></span>${v.type}</span>
                 ${lateBadge}
                 ${autoBadge}
+                ${placeBadge}
                 ${hoursHtml}
             </td>
-            <td>${map}</td>
+            <td>${placeCell}</td>
             <td class="text-end pe-3">${actionBtns}</td>
         </tr>`;
     }
@@ -2096,7 +2106,7 @@ function renderAttSummary(currentStatusMap, shiftsByUserDate, dateStr) {
 
 function applyAttSummaryFilter() {
     const namesBox = document.getElementById('attSummaryNames');
-    const rows = document.querySelectorAll('#tableBody tr[data-uid]');
+    const rows = document.querySelectorAll('#tableBody tr[data-uid], #attDay .tl-row[data-uid]');
     const set = attSummaryFilter ? window.attSummaryGroups?.[attSummaryFilter] : null;
     rows.forEach(r => { r.hidden = !!set && !set.has(r.dataset.uid); });
     if (!namesBox) return;
@@ -2125,10 +2135,9 @@ window.toggleAttSummary = (k) => {
 //   2. ยังไม่เข้างาน: rostered today for a shift with a clock time (not หยุด / ลา), no log at all today, the start
 //      time passed by more than LATE_GRACE_MIN (the same grace the "สาย" badge uses), and no leave request of
 //      theirs waiting for today. Someone already on card 1 is not repeated here.
-//   3. รออนุมัติ: the two queues of the รออนุมัติ stat card.
-// The strip is for today only: on any other date it hides. "เข้างานนอกร้าน" from the design is not built yet -
-// the page has no confirmed shop position (OFFICE_COORDS in the fairness report is a placeholder) and nothing
-// that could record "รับทราบ".
+//   3. เข้างานนอกร้าน (v4.08): a clock-in today more than 500 m from the person's shop pin (site-distance.js).
+//   4. รออนุมัติ: the two queues of the รออนุมัติ stat card.
+// The strip is for today only: on any other date it hides.
 const attUserOf = (uid) => {
     const users = window.allUserData || {};
     return users[uid] || Object.values(users).find(u => u.lineUserId === uid || u._docId === uid);
@@ -2184,9 +2193,39 @@ function buildAttTodo(now = new Date()) {
     });
     absent.sort((a, b) => b.overMin - a.overMin);
 
+    // 3. (v4.08) clocked in today more than 500 m from their shop pin. One card per person
+    // (their latest such clock-in). An off-site clock-out is only a badge in the row, and a
+    // record without a position is never listed. "รับทราบ" hides the card on this device.
+    const acked = attOffsiteAcks(todayStr);
+    const offBy = {};
+    (window.currentData || []).forEach(v => {
+        if (v.type !== 'เข้างาน') return;
+        const u = attUserOf(v.userId);
+        const p = placeCheck(v.location, u?.dept || v.dept);
+        if (p.state !== 'out' || acked[v.id]) return;
+        offBy[v.userId] = { id: v.id, uid: v.userId, name: u?.name || v.name || v.userId, phone: u?.phone, at: tsOf(v), meters: p.meters, site: p.site.label, mapUrl: v.mapUrl || '' };
+    });
+    const offsite = Object.values(offBy).sort((a, b) => b.meters - a.meters);
+
     const c = window.pendingCounts || {};
-    return { forgot, absent, leave: c.leave || 0, newUsers: c.newUsers || 0 };
+    return { forgot, absent, offsite, leave: c.leave || 0, newUsers: c.newUsers || 0 };
 }
+
+// "รับทราบ" for an off-site card is remembered in this browser only (localStorage), for the
+// day it was pressed. Nothing is written to the database.
+function attOffsiteAcks(dayStr) {
+    try {
+        const all = JSON.parse(localStorage.getItem('attOffsiteAck') || '{}');
+        return all && all.day === dayStr && all.ids ? all.ids : {};
+    } catch (_) { return {}; }
+}
+window.attOffsiteAck = (id) => {
+    const day = isoDay(new Date());
+    const ids = attOffsiteAcks(day);
+    ids[id] = 1;
+    try { localStorage.setItem('attOffsiteAck', JSON.stringify({ day, ids })); } catch (_) { /* private mode: gone on reload */ }
+    renderAttTodo();
+};
 
 function renderAttTodo() {
     const box = document.getElementById('attTodo');
@@ -2221,6 +2260,18 @@ function renderAttTodo() {
             </div>
         </article>`);
     });
+    t.offsite.forEach(x => {
+        const mapBtn = /^https?:\/\//.test(x.mapUrl)
+            ? `<a class="btn btn-primary att-todo-btn" href="${esc(x.mapUrl)}" target="_blank" rel="noopener" aria-label="ดูแผนที่ตำแหน่งที่ ${esc(x.name)} ลงเวลาเข้า"><i class="bi bi-geo-alt" aria-hidden="true"></i>ดูแผนที่</a>` : '';
+        cards.push(`<article class="att-todo-card att-todo-offsite">
+            <div class="att-todo-title"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>${esc(x.name)} · เข้างานนอกร้าน</span></div>
+            <div class="att-todo-text">พิกัดตอนเข้า ${hhmm(x.at)} ห่างจาก${esc(x.site)}${fmtDistance(x.meters)}</div>
+            <div class="att-todo-acts">
+                ${mapBtn}
+                <button type="button" class="btn btn-outline-secondary att-todo-btn" onclick="attOffsiteAck('${escJs(x.id)}')" title="ซ่อนการ์ดนี้ในเครื่องนี้จนถึงสิ้นวัน ไม่มีการบันทึกลงระบบ">รับทราบ</button>
+            </div>
+        </article>`);
+    });
     const waiting = t.leave + t.newUsers;
     if (waiting) {
         const parts = [t.leave ? `คำขอลา ${t.leave}` : '', t.newUsers ? `สมาชิกใหม่ ${t.newUsers}` : ''].filter(Boolean).join(' · ');
@@ -2233,7 +2284,7 @@ function renderAttTodo() {
             </div>
         </article>`);
     }
-    const count = t.forgot.length + t.absent.length + (waiting ? 1 : 0);
+    const count = t.forgot.length + t.absent.length + t.offsite.length + (waiting ? 1 : 0);
     box.innerHTML = count
         ? `<div class="att-todo-head"><h6>ต้องจัดการ</h6><span class="att-todo-count" aria-label="${count} เรื่อง">${count}</span><small>เรียงตามความเร่งด่วน</small></div>
            <div class="att-todo-grid">${cards.join('')}</div>`
@@ -2253,7 +2304,8 @@ window.attTodoClockOut = (uid, name, day) => {
 // 📋 list = the table above (unchanged) · ▬ day = one row per person, a bar from เข้างาน to ออกงาน (dashed = not out yet,
 // or carried past midnight) · 📅 month = each day's faces + head count; tapping a day opens its timeline.
 const ATT_VIEWS = ['list', 'day', 'month'];
-let attView = (() => { try { const v = localStorage.getItem('attView'); return ATT_VIEWS.includes(v) ? v : 'list'; } catch (_) { return 'list'; } })();
+// v4.08: the timeline is what opens first; a view the admin picked before is still remembered
+let attView = (() => { try { const v = localStorage.getItem('attView'); return ATT_VIEWS.includes(v) ? v : 'day'; } catch (_) { return 'day'; } })();
 const attMonthCache = {};
 const tsOf = (v) => v.timestamp?.toDate ? v.timestamp.toDate() : new Date(v.timestamp.seconds * 1000);
 const hhmm = (dt) => dt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -2288,37 +2340,157 @@ function attSegments(logs, dateStr) {
     return segs;
 }
 
+// ── v4.08 (daily page redesign, stage 2): the day as one timeline for the whole shop ──────────────────────────────────
+// One row per person who has a log that day, is rostered for it (a working shift or leave), or - today only - is still
+// clocked in from the day before. On the 00-24 track: dashed box = rostered shift, blue = worked and clocked out,
+// green = working now, orange hatch = the part past 9 hours, tick = when 9 hours are (or will be) reached, red "!" =
+// clocked in more than 500 m from the shop pin. Nothing here writes; a row opens the person's statistics as before.
+const TL_FULL_MIN = 9 * 60;
+const hhOfHour = (h) => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+// "☀️ เช้า (08:00 - 17:00)" → { from: 8, to: 17 }; a shift that ends after midnight is drawn up to 24:00
+function shiftRange(detail) {
+    const m = String(detail || '').match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const from = Number(m[1]) + Number(m[2]) / 60, end = Number(m[3]) + Number(m[4]) / 60;
+    return { from, to: end > from ? end : 24, text: `${m[1].padStart(2, '0')}:${m[2]}–${m[3].padStart(2, '0')}:${m[4]}` };
+}
+
 function renderAttDay() {
     const box = document.getElementById('attDay'), ctx = window.attDayCtx;
     if (!box || !ctx) return;
+    const now = new Date(), todayStr = isoDay(now), isToday = ctx.date === todayStr, isPast = ctx.date < todayStr;
+    const nowH = now.getHours() + now.getMinutes() / 60, nowMin = now.getHours() * 60 + now.getMinutes();
+    const pct = (h) => (Math.min(24, Math.max(0, h)) / 24 * 100).toFixed(2) + '%';
+    const span = (from, to) => `left:${pct(from)};width:calc(${pct(to)} - ${pct(from)})`;
+
     const byUser = {};
-    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name }); });
-    const rows = Object.entries(byUser).map(([uid, logs]) => {
+    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location }); });
+    const forgotBy = {};
+    if (isToday) (buildAttTodo(now)?.forgot || []).forEach(f => { forgotBy[f.uid] = f; });
+    const uids = new Set([...Object.keys(byUser), ...Object.keys(forgotBy)]);
+    const suffix = `_${ctx.date}`;
+    Object.entries(ctx.shifts || {}).forEach(([key, detail]) => {
+        if (!key.endsWith(suffix) || !detail) return;
+        const uid = key.slice(0, -suffix.length);
+        if (uids.has(uid) || inferRosterShiftKey(detail) === 'OFF') return;   // a day off with no log is not a row
+        const u = attUserOf(uid);
+        if (u && u.status === 'Approved') uids.add(uid);
+    });
+
+    const rows = [...uids].map(uid => {
+        const u = attUserOf(uid), logs = byUser[uid] || [];
+        const dept = u?.dept || logs[0]?.dept || '';
+        const detail = String(ctx.shifts?.[`${uid}_${ctx.date}`] || '');
+        const kind = inferRosterShiftKey(detail);
+        const shift = kind && kind !== 'OFF' && kind !== 'LEAVE' ? shiftRange(detail) : null;
+        const segs = attSegments(logs, ctx.date);
+        const forgot = logs.length ? null : forgotBy[uid];
+        const last = logs[logs.length - 1];
+        const working = !!last && last.type === 'เข้างาน';
+        const unclosed = working && !isToday;                       // an older day that never got a clock-out
+        const workedMin = Math.round(segs.reduce((s, x) => s + (x.to - x.from) * 60, 0));
+        // the hour of the day at which the 9th worked hour is reached (fullAt), or will be (fullEta)
+        let fullAt = null, acc = 0;
+        if (!unclosed) for (const s of segs) {
+            const len = (s.to - s.from) * 60;
+            if (acc + len > TL_FULL_MIN) { fullAt = s.from + (TL_FULL_MIN - acc) / 60; break; }
+            acc += len;
+        }
+        const fullEta = fullAt === null && working && isToday ? nowH + (TL_FULL_MIN - workedMin) / 60 : null;
+        const offIn = logs.find(l => l.type === 'เข้างาน' && placeCheck(l.loc, dept).state === 'out');
+        const offOut = logs.find(l => l.type === 'ออกงาน' && placeCheck(l.loc, dept).state === 'out');
         const firstIn = logs.find(l => l.type === 'เข้างาน');
-        return { uid, name: window.allUserData[uid]?.name || logs[0].name || uid, segs: attSegments(logs, ctx.date),
-            late: firstIn ? calcLateMinutes(firstIn.ts, ctx.shifts[`${uid}_${ctx.date}`]) : 0, first: logs[0].ts };
-    }).sort((a, b) => a.first - b.first);
-    // scheduled that day but no record: leave (ลา…) or not checked in — only up to today
-    const missing = ctx.date <= isoDay(new Date()) ? Object.entries(ctx.shifts)
-        .filter(([k]) => k.endsWith('_' + ctx.date) && !byUser[k.slice(0, -11)])
-        .map(([k, shift]) => ({ uid: k.slice(0, -11), name: window.allUserData[k.slice(0, -11)]?.name || '', shift: String(shift || ''), kind: inferRosterShiftKey(shift) }))
-        .filter(m => m.name && m.shift && m.kind !== 'OFF') : [];   // a day off is not "missing"
-    const earliest = rows.reduce((m, r) => Math.min(m, ...r.segs.map(s => s.from)), 24);
-    const H0 = Math.min(6, Math.floor(earliest)), H1 = 24, span = H1 - H0, pct = (h) => ((Math.min(H1, Math.max(H0, h)) - H0) / span * 100).toFixed(2) + '%';
-    const ticks = []; for (let h = Math.ceil(H0 / 2) * 2; h <= H1; h += 2) ticks.push(h);
-    const isToday = ctx.date === isoDay(new Date()), nowH = new Date().getHours() + new Date().getMinutes() / 60;
-    const face = (uid) => window.getProfileImgHtml(uid, 30, 'att-face', `border-color:${getDeptCategoryColor(getUserDept(uid))}`);
-    const who = (uid, name, sub) => `<div class="att-who" onclick="viewUserStats('${escJs(uid)}')" title="ดูสถิติ">${face(uid)}<span><b>${esc(name)}</b><small>${esc(sub)}</small></span></div>`;
-    const leave = missing.filter(m => m.kind === 'LEAVE'), absent = missing.filter(m => m.kind !== 'LEAVE');
-    const head = `<div class="att-sum"><b>${rows.length}</b> มา${leave.length ? ` · <b>${leave.length}</b> ลา` : ''}${absent.length ? ` · <b class="text-danger">${absent.length}</b> ไม่มี check in` : ''}</div>`;
-    const axis = `<div class="att-row att-axis"><span></span><div class="att-track">${ticks.map(h => `<i style="left:${pct(h)}">${String(h).padStart(2, '0')}:00</i>`).join('')}</div></div>`;
-    const now = isToday && nowH > H0 ? `<i class="att-now" style="left:${pct(nowH)}" title="ตอนนี้"></i>` : '';
-    const bar = (s) => `<span class="att-bar${s.open || s.carried ? ' open' : ''}" style="left:${pct(s.from)};width:calc(${pct(s.to)} - ${pct(s.from)})" title="${s.inAt ? hhmm(s.inAt) : '…'} → ${s.outAt ? hhmm(s.outAt) : 'ยังไม่ออก'}">`
-        + `${s.inAt ? `<b class="l">${hhmm(s.inAt)}</b>` : ''}${s.outAt ? `<b class="r">${hhmm(s.outAt)}</b>` : ''}</span>`;
-    box.innerHTML = head + axis
-        + rows.map(r => `<div class="att-row">${who(r.uid, r.name, getUserDept(r.uid))}<div class="att-track">${r.segs.map(bar).join('')}${now}</div>${r.late ? `<span class="att-late">สาย ${r.late} น.</span>` : ''}</div>`).join('')
-        + leave.concat(absent).map(m => `<div class="att-row dim">${who(m.uid, m.name, getUserDept(m.uid))}<div class="att-track"><span class="att-note${m.kind === 'LEAVE' ? ' lv' : ''}">${m.kind === 'LEAVE' ? '🌴 ' + esc(m.shift) : '— ไม่มี check in · เวร ' + esc(m.shift)}</span>${now}</div></div>`).join('')
-        + (rows.length || missing.length ? '' : '<div class="text-center text-muted py-5">ไม่พบข้อมูล</div>');
+        const late = firstIn ? calcLateMinutes(firstIn.ts, detail) : 0;
+        const overMin = shift && isToday ? nowMin - Math.round(shift.from * 60) : 0;
+
+        const pills = [];
+        let main = '–', sub = '', mainBad = false;
+        if (forgot) {
+            pills.push(['bad', 'ค้างจากเมื่อวาน']);
+            main = `ค้าง ${fmtDuration(forgot.openMin)}`; mainBad = true; sub = 'ยังไม่มีเวลาออก';
+        } else if (logs.length) {
+            if (forgotBy[uid]) pills.push(['bad', 'ค้างจากเมื่อวาน']);
+            pills.push(unclosed ? ['bad', 'ไม่มีเวลาออก'] : working ? ['ok', 'ยังอยู่'] : ['mute', 'ออกแล้ว']);
+            if (late) pills.push(['warn', `สาย ${late} น.`]);
+            main = unclosed ? '–' : fmtDuration(workedMin);
+            sub = unclosed ? 'ไม่มีเวลาออกของวันนั้น'
+                : fullAt !== null ? `เกิน 9 ชม. ${fmtDuration(workedMin - TL_FULL_MIN)}`
+                : fullEta !== null && fullEta < 24 ? `ครบ 9 ชม. ${hhOfHour(fullEta)}`
+                : segs.some(s => s.carried) ? 'ต่อจากเมื่อวาน' : '';
+        } else if (kind === 'LEAVE') {
+            pills.push(['leave', 'ลา']); sub = detail.replace(/^[^\wก-๙]+/, '').trim() || 'ลา';
+        } else if (isToday && shift && overMin > LATE_GRACE_MIN) {
+            pills.push(['bad', 'ยังไม่เข้า']); sub = `เลยเวลาเวร ${fmtDuration(overMin)}`;
+        } else if (isPast) {
+            pills.push(['bad', 'ไม่มี check in']); sub = 'ไม่มีรายการลงเวลา';
+        } else {
+            pills.push(['mute', 'ยังไม่ถึงเวลา']); sub = shift ? `เวรเริ่ม ${hhOfHour(shift.from)}` : '';
+        }
+        if (offIn) pills.push(['off', 'นอกร้าน']);
+        else if (offOut) pills.push(['offout', 'ออกนอกร้าน']);
+        // a clock-in typed in by the admin has no position: it is not off-site, it just says so
+        if (!offIn && logs.some(l => l.type === 'เข้างาน' && placeCheck(l.loc, dept).state === 'none')) pills.push(['noloc', 'ไม่มีตำแหน่ง']);
+
+        // what is drawn on the track
+        const parts = [];
+        if (shift) parts.push(`<span class="tl-shift" style="${span(shift.from, shift.to)}"></span>`);
+        if (forgot) parts.push(`<span class="tl-bar tl-forgot" style="${span(0, nowH)}"><b>◀ เข้าเมื่อวาน ${hhmm(forgot.inAt)} ยังไม่ออก</b></span>`);
+        segs.forEach((s, i) => {
+            const live = s.open && isToday && i === segs.length - 1;
+            const cls = s.outAt ? 'tl-done' : live ? 'tl-live' : 'tl-open';
+            parts.push(`<span class="tl-bar ${cls}" style="${span(s.from, s.to)}">${s.carried ? '<b class="l">◀</b>' : s.inAt ? `<b class="l">${hhmm(s.inAt)}</b>` : ''}${s.outAt ? `<b class="r">${hhmm(s.outAt)}</b>` : ''}</span>`);
+            if (fullAt !== null && s.to > fullAt) parts.push(`<span class="tl-over" style="${span(Math.max(s.from, fullAt), s.to)}"></span>`);
+        });
+        if (!logs.length && !forgot && kind === 'LEAVE') parts.push(`<span class="tl-leave" style="${span(shift ? shift.from : 0, shift ? shift.to : 24)}"><b>ลา</b></span>`);
+        if (!logs.length && !forgot && shift && pills[0][1] === 'ยังไม่เข้า') parts.push(`<span class="tl-miss" style="${span(shift.from, shift.to)}"><b>ยังไม่เข้า · เลย ${fmtDuration(overMin)}</b></span>`);
+        if (!logs.length && !forgot && shift && pills[0][1] === 'ไม่มี check in') parts.push(`<span class="tl-miss" style="${span(shift.from, shift.to)}"><b>ไม่มี check in</b></span>`);
+        const mark = fullAt !== null ? fullAt : fullEta;
+        if (mark !== null && mark < 24) parts.push(`<i class="tl-full" style="left:${pct(mark)}">${fullEta !== null ? `<em>ครบ 9 ชม. ${hhOfHour(fullEta)}</em>` : ''}</i>`);
+        if (offIn) parts.push(`<i class="tl-pin" style="left:${pct(offIn.ts.getHours() + offIn.ts.getMinutes() / 60)}" aria-hidden="true">!</i>`);
+
+        const times = forgot ? `เมื่อวาน ${hhmm(forgot.inAt)}–ยังไม่ออก`
+            : segs.map(s => `${s.carried ? 'เมื่อวาน' : hhmm(s.inAt)}–${s.outAt ? hhmm(s.outAt) : isToday ? 'ยังอยู่' : 'ไม่มีเวลาออก'}`).join(' · ');
+        const name = u?.name || logs[0]?.name || forgot?.name || uid;
+        const order = forgot || segs.some(s => s.carried) ? -1 : segs.length ? segs[0].from : kind === 'LEAVE' ? 30 : shift ? shift.from : 25;
+        return { uid, name, dept, shift, pills, main, sub, mainBad, parts, times, order };
+    }).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'th'));
+
+    const approved = Object.values(window.allUserData || {}).filter(u => (u.status || 'Approved') === 'Approved').length;
+    const rest = Math.max(0, approved - rows.length);
+    const ticks = []; for (let h = 0; h <= 24; h += 2) ticks.push(`<i class="${h % 4 ? 'odd' : ''}" style="left:${pct(h)}">${String(h).padStart(2, '0')}</i>`);
+    const nowLine = isToday ? `<i class="tl-now" style="left:${pct(nowH)}"></i>` : '';
+    const dayLabel = new Date(ctx.date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' });
+    const face = (uid, dept) => window.getProfileImgHtml(uid, 40, 'tl-face', `border-color:${getDeptCategoryColor(dept)}`);
+    const km = OFFSITE_RADIUS_M >= 1000 ? `${OFFSITE_RADIUS_M / 1000} กม.` : `${OFFSITE_RADIUS_M} ม.`;
+    box.innerHTML = `
+        <div class="tl-head">
+            <h6>${isToday ? 'วันนี้ทั้งร้าน' : `ทั้งร้าน · ${esc(dayLabel)}`}</h6><small>แตะแถวเพื่อดูสถิติของคนนั้น</small>
+            <div class="tl-legend" aria-hidden="true">
+                <span><i class="tl-k tl-k-shift"></i>เวรตามตาราง</span><span><i class="tl-k tl-k-done"></i>ทำงาน ออกแล้ว</span>
+                <span><i class="tl-k tl-k-live"></i>กำลังทำงาน</span><span><i class="tl-k tl-k-over"></i>ส่วนที่เกิน 9 ชม.</span>
+                <span><i class="tl-k tl-k-full"></i>จุดครบ 9 ชม.</span><span><i class="tl-k tl-k-pin">!</i>เข้างานห่างร้านเกิน ${km}</span>
+            </div>
+        </div>
+        <div class="tl-axis"><span class="tl-axis-l">พนักงาน · เวร</span>
+            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:${pct(nowH)}">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
+            <span class="tl-axis-r">ชั่วโมงวันนี้</span></div>`
+        + rows.map(r => `<div class="tl-row" data-uid="${esc(r.uid)}" role="button" tabindex="0" onclick="viewUserStats('${escJs(r.uid)}')"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"
+                aria-label="${esc(r.name)} ${esc(r.pills.map(p => p[1]).join(' '))}${r.shift ? ` เวร ${r.shift.text}` : ''}${r.times ? ` ลงเวลา ${esc(r.times)}` : ''} ${esc(r.main === '–' ? '' : r.main)} ${esc(r.sub)} แตะเพื่อดูสถิติ">
+            <div class="tl-who">${face(r.uid, r.dept)}
+                <div class="tl-id">
+                    <div class="tl-name"><b>${esc(r.name)}</b>${r.dept ? `<span class="tl-dept" style="background:${getDeptCategoryColor(r.dept)}">${deptText(r.dept)}</span>` : ''}</div>
+                    <div class="tl-meta">${r.pills.map(([c, t]) => `<span class="tl-pill tl-pill-${c}">${esc(t)}</span>`).join('')}${r.shift ? `<span class="tl-sh">เวร ${r.shift.text}</span>` : ''}</div>
+                </div>
+            </div>
+            <div class="tl-track" aria-hidden="true">${r.parts.join('')}${nowLine}</div>
+            <div class="tl-times" aria-hidden="true">${esc(r.times)}</div>
+            <div class="tl-hrs" aria-hidden="true"><b class="${r.mainBad ? 'bad' : ''}">${esc(r.main)}</b><small>${esc(r.sub)}</small></div>
+            <i class="bi bi-chevron-right tl-go" aria-hidden="true"></i>
+        </div>`).join('')
+        + (rows.length ? '' : '<div class="text-center text-muted py-5">ไม่พบข้อมูล</div>')
+        + (rest ? `<div class="tl-foot">อีก ${rest} คนไม่มีเวร${isToday ? 'วันนี้' : 'วันนั้น'}</div>` : '');
+    applyAttSummaryFilter();
 }
 
 async function renderAttMonth() {
@@ -3968,16 +4140,9 @@ window.loadFairnessReport = async () => {
         // Fairness Logic Configuration
         const MAX_HOURS_PER_DAY = 12.5; // [ก] กัดเพดานชั่วโมงทำงานต่อวัน
         const GPS_WEIGHT = 0.8; // [ข] น้ำหนักลดลงหากลงเวลานอกสถานที่ (500ม.)
-        const OFFICE_COORDS = { lat: 13.7367, lng: 100.5231 }; // แก้ไขพิกัดที่นี่
-        const GPS_RADIUS = 500; // รัศมีเมตร
-
-        const getDistance = (l1, l2) => {
-            if (!l1.lat || !l1.lng || !l2.lat) return 0;
-            const R = 6371e3, p1 = l1.lat * Math.PI / 180, p2 = l2.lat * Math.PI / 180;
-            const dp = (l2.lat - l1.lat) * Math.PI / 180, dl = (l2.lng - l1.lng) * Math.PI / 180;
-            const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
-            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        };
+        // v4.08: the shop pins and the 500 m radius live in site-distance.js (pharmacy pin, or
+        // the CAFE pin for CAFE staff). Until now this report measured against a sample
+        // position, which put every clock-in with a position "off-site".
 
         // 3. Process metrics
         const report = [];
@@ -4024,8 +4189,8 @@ window.loadFairnessReport = async () => {
                     else if (l.type === 'ออกงาน' && lastIn) {
                         const sessHrs = (l.ts - lastIn.ts) / 3600000;
                         let weight = 1.0;
-                        const dist = getDistance(lastIn.location || {}, OFFICE_COORDS);
-                        if (dist > GPS_RADIUS && (lastIn.location?.lat)) {
+                        // a clock-in without a position is not off-site, as before
+                        if (placeCheck(lastIn.location, u.dept || u.department).state === 'out') {
                             weight = GPS_WEIGHT;
                             outOfRangeCount++;
                         }
