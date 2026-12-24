@@ -1,0 +1,42 @@
+# Tests on every pull request and every push to main.
+# Uses no secret and never logs in to Firebase: the rules tests run against the Firestore
+# emulator inside the runner, under a made-up "demo-" project id, so nothing here can
+# read or write the real database. It does not deploy anything.
+
+name: Tests
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  extern-shift-rules:
+    name: Extern shift rules (unit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/extern-shift.test.mjs
+
+  firestore-rules:
+    name: Firestore rules (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm install --global firebase-tools@14
+      - run: npm run test:rules -- --project demo-in-out-dashboard

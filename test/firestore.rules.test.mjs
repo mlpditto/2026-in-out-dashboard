@@ -276,6 +276,26 @@ describe('schedules', () => {
         }));
     });
 
+    // LIFF v4.03: a Pharmacist Extern hand-in carries extra fields and reads a 7-day range.
+    // The rules were not changed for this - these cases only pin that they already allow it.
+    test('an Extern hand-in may carry the late-submit fields', async () => {
+        await assertSucceeds(setDoc(doc(employee(), 'schedules', `${UID}_2026-12-28`), {
+            userId: UID, date: '2026-12-28', shiftDetail: '⏰ 09:00 - 18:00',
+            lateSubmit: true, submitBatch: 1798250400000, submitDeadline: '2026-12-25T13:00:00.000Z',
+            submittedAt: serverTimestamp()
+        }));
+        await assertSucceeds(setDoc(doc(employee(), 'schedules', `${UID}_2026-12-29`), {
+            userId: UID, date: '2026-12-29', shiftDetail: '🚫 หยุด (Day Off)', lateSubmit: false
+        }));
+    });
+
+    test('an employee reads their own next 7 days as a date range', async () => {
+        await assertSucceeds(getDocs(query(collection(employee(), 'schedules'),
+            where('userId', '==', UID), where('date', '>=', TODAY), where('date', '<=', '2099-12-31'))));
+        await assertFails(getDocs(query(collection(employee(), 'schedules'),
+            where('userId', '==', OTHER), where('date', '>=', TODAY))));
+    });
+
     test('a shift cannot be written onto a colleague or under a mismatched id', async () => {
         await assertFails(setDoc(doc(employee(), 'schedules', `${OTHER}_${TODAY}`), {
             userId: OTHER, date: TODAY, shiftDetail: '⏰ 08:00 - 17:00'
