@@ -1539,3 +1539,42 @@ thead th {
     .nurse-roster-table tbody td.roster-past { filter: none; opacity: 1; }
     .roster-grid-tools { display: none; }
 }
+
+/* ── v4.05 daily page, stage 1: "ต้องจัดการ" above the attendance card ───────────────────────── */
+/* Cards wrap into as many columns as fit; a card never needs more width than the screen has,
+   and long names wrap inside it, so nothing pushes the page sideways. */
+.att-todo { margin-bottom: 16px; }
+.att-todo[hidden] { display: none; }
+.att-todo-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; }
+.att-todo-head h6 { margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+.att-todo-head small { color: #64748b; }
+.att-todo-count {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px;
+    background: #b91c1c; color: #fff; font-size: 0.8rem; font-weight: 700; line-height: 1;
+}
+.att-todo-grid {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+}
+.att-todo-card {
+    display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    background: #fff; border: 1px solid #e2e8f0; border-left: 5px solid #b91c1c;
+    border-radius: 12px; padding: 12px 14px;
+}
+.att-todo-card.att-todo-pending { border-left-color: #1d4ed8; }
+.att-todo-title { display: flex; align-items: flex-start; gap: 8px; font-weight: 700; color: #0f172a; overflow-wrap: anywhere; }
+.att-todo-title i { color: #b91c1c; flex: 0 0 auto; }
+.att-todo-pending .att-todo-title i { color: #1d4ed8; }
+.att-todo-text { color: #475569; font-size: 0.9rem; overflow-wrap: anywhere; }
+.att-todo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
+.att-todo-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 10px; font-weight: 600;
+}
+.att-todo-nophone { color: #64748b; font-size: 0.8rem; }
+.att-todo-none {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; color: #166534; font-weight: 600;
+}
+@media print { .att-todo { display: none; } }

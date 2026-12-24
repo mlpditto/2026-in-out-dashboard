@@ -1228,6 +1228,7 @@ window.renderPendingTotal = () => {
     };
     setBadge('groupBadgeShift', c.leave || 0);
     setBadge('groupBadgePeople', c.newUsers || 0);
+    renderAttTodo(); // v4.05: the รออนุมัติ card of "ต้องจัดการ" follows the same counts
 };
 
 // v4.02: Enter or Space opens a card or row that acts as a button (role="button" tabindex="0").
@@ -1404,6 +1405,8 @@ window.loadLeaveRequests = async () => {
 
         const sl = document.getElementById('statLeave'); if (sl) sl.innerText = pendingCount;
         window.pendingCounts.leave = pendingCount;
+        // v4.05: "ต้องจัดการ" must not call someone absent while their leave request waits
+        window.pendingLeaveDocs = docs.filter(v => v.status === 'Pending');
         window.renderPendingTotal();
 
         // The stat card says what is waiting without anyone opening the dialog. Nothing
@@ -1878,7 +1881,16 @@ window.loadData = async () => {
     t.innerHTML = '<tr><td colspan="6" class="text-center py-5"><div class="spinner-border text-primary"></div></td></tr>';
 
     const q = query(collection(db, "attendance"), where("timestamp", ">=", s), where("timestamp", "<=", e));
-    const [snap, shiftsByUserDate] = await Promise.all([getDocs(q), fetchShiftsByUserDate(d, d)]);
+    // v4.05: "ต้องจัดการ" needs the day before as well (who clocked in and never out). Read
+    // only when the date picked is today; if the read fails that card is simply left out.
+    const prevStart = new Date(s); prevStart.setDate(prevStart.getDate() - 1);
+    const prevEnd = new Date(s.getTime() - 1);
+    const prevRead = d === new Date().toLocaleDateString('sv')
+        ? getDocs(query(collection(db, "attendance"), where("timestamp", ">=", prevStart), where("timestamp", "<=", prevEnd)))
+            .then(ps => ps.docs.map(x => ({ id: x.id, ...x.data() })))
+            .catch(err => { console.error('previous day lookup failed, the forgotten clock-out card is skipped', err); return null; })
+        : Promise.resolve(null);
+    const [snap, shiftsByUserDate, prevDay] = await Promise.all([getDocs(q), fetchShiftsByUserDate(d, d), prevRead]);
 
     // Sort and determine status
     window.currentData = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -1955,6 +1967,8 @@ window.loadData = async () => {
     t.innerHTML = h || `<tr><td colspan="6" class="text-center py-5 text-muted">ไม่พบข้อมูล</td></tr>`;
     window.attDayCtx = { date: d, shifts: shiftsByUserDate };
     renderAttSummary(currentStatusMap, shiftsByUserDate, d);
+    window.attTodoCtx = { date: d, shifts: shiftsByUserDate, status: currentStatusMap, prevDay };
+    renderAttTodo();
     renderAttView();
 
     // Load accumulative hours asynchronously in background
@@ -2077,6 +2091,138 @@ window.toggleAttSummary = (k) => {
         b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     applyAttSummaryFilter();
+};
+
+// ── v4.05 (daily page redesign, stage 1): "ต้องจัดการ" above the attendance card ────────────────────────────────
+// Three kinds of card, most urgent first. Nothing here writes: every button opens a dialog the page already had
+// (openManualEntry, openLeaveRequests, openPendingModal) or is a plain tel: link.
+//   1. น่าจะลืมออกงาน: the person's last log of the day before is เข้างาน and today does not start with ออกงาน
+//      (a night shift that clocks out after midnight is therefore not listed).
+//   2. ยังไม่เข้างาน: rostered today for a shift with a clock time (not หยุด / ลา), no log at all today, the start
+//      time passed by more than LATE_GRACE_MIN (the same grace the "สาย" badge uses), and no leave request of
+//      theirs waiting for today. Someone already on card 1 is not repeated here.
+//   3. รออนุมัติ: the two queues of the รออนุมัติ stat card.
+// The strip is for today only: on any other date it hides. "เข้างานนอกร้าน" from the design is not built yet -
+// the page has no confirmed shop position (OFFICE_COORDS in the fairness report is a placeholder) and nothing
+// that could record "รับทราบ".
+const attUserOf = (uid) => {
+    const users = window.allUserData || {};
+    return users[uid] || Object.values(users).find(u => u.lineUserId === uid || u._docId === uid);
+};
+const fmtDuration = (min) => {
+    const h = Math.floor(min / 60), m = min % 60;
+    return h ? (m ? `${h} ชม. ${m} นาที` : `${h} ชม.`) : `${m} นาที`;
+};
+const telHref = (phone) => {
+    const p = String(phone || '').replace(/[^\d+]/g, '');
+    return p.length >= 9 ? `tel:${p}` : '';
+};
+
+function buildAttTodo(now = new Date()) {
+    const ctx = window.attTodoCtx;
+    const todayStr = isoDay(now);
+    if (!ctx || ctx.date !== todayStr) return null; // another day is on screen
+    const firstToday = {};
+    (window.currentData || []).forEach(v => { if (!(v.userId in firstToday)) firstToday[v.userId] = v.type; });
+
+    // 1. clocked in the day before, never out
+    const lastPrev = {};
+    (ctx.prevDay || []).slice().sort((a, b) => a.timestamp.seconds - b.timestamp.seconds).forEach(v => { lastPrev[v.userId] = v; });
+    const forgot = Object.values(lastPrev)
+        .filter(v => v.type === 'เข้างาน' && firstToday[v.userId] !== 'ออกงาน')
+        .map(v => {
+            const inAt = tsOf(v), u = attUserOf(v.userId);
+            return { uid: v.userId, name: u?.name || v.name || v.userId, phone: u?.phone, inAt, openMin: Math.max(0, Math.floor((now - inAt) / 60000)) };
+        })
+        .sort((a, b) => b.openMin - a.openMin);
+    const forgotUids = new Set(forgot.map(x => x.uid));
+
+    // 2. rostered, start time passed, no log today, no leave request waiting
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const suffix = `_${todayStr}`;
+    const leaveWaiting = (uid) => (window.pendingLeaveDocs || []).some(l =>
+        l.userId === uid && String(l.startDate || '') <= todayStr && todayStr <= String(l.endDate || ''));
+    const absent = [];
+    Object.entries(ctx.shifts || {}).forEach(([key, detail]) => {
+        if (!key.endsWith(suffix)) return;
+        const uid = key.slice(0, -suffix.length);
+        const k = inferRosterShiftKey(detail);
+        if (!k || k === 'OFF' || k === 'LEAVE' || ctx.status?.[uid] || forgotUids.has(uid)) return;
+        const start = getShiftStartMinutes(detail);
+        if (start === null || nowMin - start <= LATE_GRACE_MIN) return;
+        const u = attUserOf(uid);
+        if (!u || u.status !== 'Approved' || leaveWaiting(uid)) return;
+        const range = String(detail).match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
+        absent.push({
+            uid, name: u.name || uid, phone: u.phone, overMin: nowMin - start,
+            shiftText: range ? `เวร ${range[1]}-${range[2]}` : `เวรเริ่ม ${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`
+        });
+    });
+    absent.sort((a, b) => b.overMin - a.overMin);
+
+    const c = window.pendingCounts || {};
+    return { forgot, absent, leave: c.leave || 0, newUsers: c.newUsers || 0 };
+}
+
+function renderAttTodo() {
+    const box = document.getElementById('attTodo');
+    if (!box) return;
+    const t = buildAttTodo();
+    if (!t) { box.hidden = true; box.innerHTML = ''; return; }
+    const callBtn = (x) => {
+        const href = telHref(x.phone);
+        return href
+            ? `<a class="btn btn-outline-secondary att-todo-btn" href="${esc(href)}" aria-label="โทรหา ${esc(x.name)}"><i class="bi bi-telephone" aria-hidden="true"></i>โทร</a>`
+            : '<span class="att-todo-nophone">ยังไม่มีเบอร์โทรในระบบ</span>';
+    };
+    const cards = [];
+    t.forgot.forEach(x => {
+        const day = x.inAt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+        cards.push(`<article class="att-todo-card att-todo-forgot">
+            <div class="att-todo-title"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>${esc(x.name)} · น่าจะลืมออกงาน</span></div>
+            <div class="att-todo-text">เข้าเมื่อวาน (${day}) ${hhmm(x.inAt)} ยังไม่มีเวลาออก · ค้างมา ${fmtDuration(x.openMin)}</div>
+            <div class="att-todo-acts">
+                <button type="button" class="btn btn-primary att-todo-btn" onclick="attTodoClockOut('${escJs(x.uid)}', '${escJs(x.name)}', '${isoDay(x.inAt)}')"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>ใส่เวลาออก</button>
+                ${callBtn(x)}
+            </div>
+        </article>`);
+    });
+    t.absent.forEach(x => {
+        cards.push(`<article class="att-todo-card att-todo-absent">
+            <div class="att-todo-title"><i class="bi bi-clock" aria-hidden="true"></i><span>${esc(x.name)} · ยังไม่เข้างาน</span></div>
+            <div class="att-todo-text">${esc(x.shiftText)} · เลยมา ${fmtDuration(x.overMin)} · ไม่มีใบลา</div>
+            <div class="att-todo-acts">
+                ${callBtn(x)}
+                <button type="button" class="btn btn-outline-warning att-todo-btn" onclick="openManualEntry('${escJs(x.uid)}', '${escJs(x.name)}', 'เข้างาน')"><i class="bi bi-plus-circle" aria-hidden="true"></i>บันทึกเวลาเอง</button>
+            </div>
+        </article>`);
+    });
+    const waiting = t.leave + t.newUsers;
+    if (waiting) {
+        const parts = [t.leave ? `คำขอลา ${t.leave}` : '', t.newUsers ? `สมาชิกใหม่ ${t.newUsers}` : ''].filter(Boolean).join(' · ');
+        cards.push(`<article class="att-todo-card att-todo-pending">
+            <div class="att-todo-title"><i class="bi bi-inbox" aria-hidden="true"></i><span>รออนุมัติ ${waiting} รายการ</span></div>
+            <div class="att-todo-text">${parts}</div>
+            <div class="att-todo-acts">
+                ${t.leave ? `<button type="button" class="btn btn-primary att-todo-btn" onclick="openLeaveRequests()">คำขอลา ${t.leave}</button>` : ''}
+                ${t.newUsers ? `<button type="button" class="btn ${t.leave ? 'btn-outline-primary' : 'btn-primary'} att-todo-btn" onclick="openPendingModal()">สมาชิกใหม่ ${t.newUsers}</button>` : ''}
+            </div>
+        </article>`);
+    }
+    const count = t.forgot.length + t.absent.length + (waiting ? 1 : 0);
+    box.innerHTML = count
+        ? `<div class="att-todo-head"><h6>ต้องจัดการ</h6><span class="att-todo-count" aria-label="${count} เรื่อง">${count}</span><small>เรียงตามความเร่งด่วน</small></div>
+           <div class="att-todo-grid">${cards.join('')}</div>`
+        : '<div class="att-todo-none"><i class="bi bi-check-circle" aria-hidden="true"></i>ไม่มีเรื่องต้องจัดการ</div>';
+    box.hidden = false;
+}
+
+// The same dialog as the "ออกงาน" button of a table row, with the date moved back to the day
+// of the clock-in. The admin still sets the time and presses save.
+window.attTodoClockOut = (uid, name, day) => {
+    window.openManualEntry(uid, name, 'ออกงาน');
+    const el = document.getElementById('manualDate');
+    if (el && /^\d{4}-\d{2}-\d{2}$/.test(day)) el.value = day;
 };
 
 // ── v4.01 (owner pick A + B): the attendance day as a timeline, the month as a calendar of faces ──────────────────────────
