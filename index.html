@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.02</title>
+    <title>MLP Time Attendance v4.03</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -316,6 +316,71 @@
             color: #475569;
             border: 1px solid #cbd5e1;
         }
+
+        /* ── v4.03: Pharmacist Extern hands in shifts ahead of time (shown as "Extern") ── */
+        .xs-ico { vertical-align: -3px; flex: 0 0 auto; }
+        .xs-strip { margin-bottom: 10px; }
+        .xs-head { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 700; color: #1c2333; }
+        .xs-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 0.75rem; font-weight: 800; padding: 3px 9px; border-radius: 99px; }
+        .xs-pill .xs-ico { width: 13px; height: 13px; vertical-align: 0; }
+        .xs-pill-miss { background: #fdeaea; color: #b32020; }
+        .xs-pill-ok { background: #e6f6ec; color: #0c6b3a; }
+        .xs-wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 8px 0; padding: 0; list-style: none; }
+        .xs-d { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; width: 100%; min-width: 0; min-height: 66px; padding: 6px 0 4px;
+            border-radius: 10px; border: 1.5px solid #dfe4ee; background: #fff; color: #1c2333; font-size: 0.72rem; line-height: 1.25; overflow: hidden; font-family: inherit; }
+        .xs-d b { font-size: 0.95rem; }
+        .xs-d .xs-ico { margin-top: 2px; vertical-align: 0; }
+        .xs-d .xs-t { font-size: 0.66rem; white-space: nowrap; letter-spacing: -0.2px; }
+        .xs-ok { background: #e6f6ec; border-color: #8fd0a8; color: #0c6b3a; }
+        .xs-late { background: #fff4e0; border-color: #e8b860; color: #8a5200; }
+        .xs-miss { background: #fdeaea; border: 1.5px dashed #e06a6a; color: #b32020; cursor: pointer; }
+        .xs-off { background: #f1f2f5; color: #5d6577; }
+        .xs-pend { background: #fff8e1; border-color: #f2c94c; color: #7a5200; }
+        .xs-today { outline: 3px solid #1c2333; outline-offset: -1px; }
+        button.xs-d:focus-visible, .xs-btn:focus-visible { outline: 3px solid #1f56d8; outline-offset: 2px; }
+        .xs-due { font-size: 0.8rem; color: #5a6478; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+        .xs-due b { color: #1c2333; }
+        .xs-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; margin-top: 8px; padding: 10px 12px;
+            border-radius: 12px; border: 0; font-weight: 800; font-size: 1rem; font-family: inherit; }
+        .xs-btn-pri { background: #1f56d8; color: #fff; }
+        .xs-btn-line { background: #fff; color: #1c2333; border: 1.5px solid #c9d0de; }
+        .xs-card-red { background: #fff; border: 1px solid #dfe4ee; border-left: 5px solid #c62828; border-radius: 14px; padding: 12px; text-align: left; }
+        .xs-card-red .xs-title { color: #b32020; font-weight: 800; font-size: 0.95rem; }
+        .xs-card-red .xs-sm { font-size: 0.8rem; color: #5a6478; margin-top: 4px; }
+        .xs-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; color: #5a6478; margin-top: 8px; }
+        .xs-legend span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+        .xs-legend .xs-ico { width: 14px; height: 14px; vertical-align: 0; }
+        /* inline picker: choose the shift under the strip, send once */
+        .xs-draft { background: #eaf0ff; border: 1.5px solid #1f56d8; color: #1f56d8; cursor: pointer; }
+        .xs-sel { outline: 3px solid #1f56d8; outline-offset: -1px; background: #eaf0ff; border-style: solid; border-color: #1f56d8; color: #1f56d8; }
+        .xs-pill-draft { background: #eaf0ff; color: #1f56d8; }
+        .xs-pick { background: #f5f7fb; border: 1.5px solid #c9d6f5; border-radius: 12px; padding: 10px; margin: 2px 0 8px; }
+        .xs-pick-h { font-size: 0.82rem; color: #5a6478; margin-bottom: 8px; }
+        .xs-pick-h b { color: #1c2333; }
+        .xs-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .xs-c { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 8px 2px; border: 1.5px solid #c9d0de; background: #fff;
+            color: #1c2333; border-radius: 9px; font-weight: 800; font-size: 0.9rem; font-family: inherit; }
+        .xs-c.on { background: #1f56d8; color: #fff; border-color: #1f56d8; }
+        .xs-c:focus-visible, .xs-link:focus-visible, .xs-tog input:focus-visible + .xs-sw { outline: 3px solid #1f56d8; outline-offset: 2px; }
+        .xs-tog { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0 0; font-size: 0.82rem; font-weight: 700; color: #1c2333; cursor: pointer; }
+        .xs-tog input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .xs-sw { position: relative; flex: none; width: 40px; height: 24px; border-radius: 99px; background: #aab3c5; transition: background .15s; }
+        .xs-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+        .xs-tog input:checked + .xs-sw { background: #1f56d8; }
+        .xs-tog input:checked + .xs-sw::after { left: 19px; }
+        .xs-pick-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+        .xs-link { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #475569; font-size: 0.82rem; font-weight: 700; font-family: inherit; text-decoration: underline; }
+        .xs-custom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+        .xs-custom label { font-size: 0.75rem; color: #5a6478; margin: 0; min-width: 0; }
+        .xs-custom input { display: block; width: 100%; min-width: 0; min-height: 44px; border: 1.5px solid #c9d0de; border-radius: 9px; padding: 4px 6px; font-weight: 700; font-family: inherit; background: #fff; }
+        .xs-custom .xs-btn { grid-column: 1 / -1; margin-top: 0; }
+        .xs-err { grid-column: 1 / -1; font-size: 0.78rem; color: #b32020; font-weight: 700; }
+        .xs-err:empty { display: none; }
+        .xs-hint { font-size: 0.75rem; color: #5a6478; margin-top: 2px; }
+        .xs-btn:disabled { opacity: .6; }
+        .xs-dept { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
+        .xs-off-chip { border-color: #5d6577 !important; color: #5d6577 !important; }
+        .xs-off-chip.active { background-color: #5d6577 !important; color: #fff !important; }
 
         .app-version-badge {
             flex: 0 0 auto;
@@ -1183,7 +1248,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.02</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.03</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1229,6 +1294,10 @@
                         <span id="clock" class="hero-clock">00:00:00</span>
                     </div>
                 </div>
+
+                <!-- v4.03: Pharmacist Extern only - the next 7 days and what is still to hand in
+                     (filled by renderExternStrip; stays hidden for every other department) -->
+                <div id="externStrip" class="xs-strip hidden"></div>
 
                 <!-- Shift Status / Warning / Quick Shift Area -->
                 <div id="clockInStatusMsg" class="mb-2 hidden">
@@ -1394,6 +1463,9 @@
                                     onclick="setQuickShift('11:00','20:00', this)">11-20</button>
                                 <button class="btn btn-sm rounded-pill fw-bold shift-chip-compact sc-1221"
                                     onclick="setQuickShift('12:00','21:00', this)">12-21</button>
+                                <!-- v4.03: Extern only - hand in the days as days off -->
+                                <button type="button" id="externOffChip" class="btn btn-sm rounded-pill fw-bold shift-chip-compact xs-off-chip hidden"
+                                    onclick="setExternDayOff(this)" aria-label="แจ้งเป็นวันหยุด"><svg class="xs-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h2a2 2 0 0 1 0 5h-2"/><path d="M8 3v3M12 3v3"/></svg> หยุด</button>
                             </div>
 
                             <div class="row g-2">
@@ -1689,6 +1761,9 @@
 
     <script type="module">
         import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
+        import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
+            QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
+            EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -1766,7 +1841,7 @@
                 if (realUser) {
                     currentUser = realUser;
                     document.getElementById('showName').textContent = realUser.name || 'ไม่ทราบชื่อ';
-                    document.getElementById('showEmpId').textContent = `${realUser.empId || '—'} | ${realUser.dept || 'General'}`;
+                    setEmpBadge(document.getElementById('showEmpId'), realUser.empId || '—', realUser.dept || 'General');
                     document.getElementById('mainProfileImg').src = realUser.pictureUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=MLP';
 
                     const cp = document.getElementById('cashPrompt');
@@ -1939,6 +2014,14 @@
 
 
 
+        // v4.03: "Pharmacist Extern" reads "Extern" with a cap icon. Only the label changes -
+        // the stored department does not. Every other department prints exactly as before.
+        function setEmpBadge(el, empId, dept) {
+            if (!isExternDept(dept)) { el.innerText = `${empId} | ${dept}`; return; }
+            el.textContent = `${empId} | `;
+            el.insertAdjacentHTML('beforeend', `<span class="xs-dept" aria-label="แผนก ${EXTERN_LABEL}">${icon('cap', 14)} ${EXTERN_LABEL}</span>`);
+        }
+
         function show(id, data) {
             ['loadingPage', 'registerPage', 'pendingPage', 'mainPage', 'surveyPage', 'cashPage'].forEach(p => {
                 const el = document.getElementById(p);
@@ -1971,7 +2054,9 @@
                 const nameEl = document.getElementById('showName');
                 const empEl = document.getElementById('showEmpId');
                 if (nameEl) nameEl.innerText = displayName;
-                if (empEl) empEl.innerText = `${empId} | ${dept}`;
+                if (empEl) setEmpBadge(empEl, empId, dept);
+                // v4.03: the "หยุด" chip in the shift form is for Extern only
+                document.getElementById('externOffChip')?.classList.toggle('hidden', !isExternDept(currentUser.dept));
 
                 const cashPrompt = document.getElementById('cashPrompt');
                 if (cashPrompt) {
@@ -2741,6 +2826,11 @@
             const isLeaveDay = /ลา|ป่วย|พักร้อน|กิจ|คลอด|บวช/.test(leaveProbe);
             const isDayOff = /หยุด/.test(shiftDetailToday) || /day\s*off/i.test(shiftDetailToday);
             const hasSchedule = !!schedToday && !isLeaveDay && !isDayOff;
+            // v4.03: Extern sees the next 7 days and what is still to hand in
+            const externUser = isExternDept(currentUser.dept);
+            if (externUser) await renderExternStrip(todayStr);
+            // Extern: today is covered by a leave request the admin has not answered yet
+            const pendingLeaveToday = externUser && xs.today === todayStr && xs.days[0]?.state === 'pending';
 
             // v4.02: close a shift left open on an earlier day (counted up to 9 h) before today is read
             if (await closeForgottenShift(start)) loadWorkingHours();
@@ -2772,10 +2862,22 @@
                 } else if (isDayOff) {
                     blockTitle = '<i class="bi bi-cup-hot"></i> วันนี้เป็นวันหยุดตามตารางเวร';
                     blockNote = 'ถ้าเข้ามาทำงานจริง กรุณาแจ้งเวลาปฏิบัติงานก่อนลงเวลาครับ';
+                } else if (pendingLeaveToday) {
+                    blockTitle = `<i class="bi bi-hourglass-split"></i> วันนี้มีใบลารออนุมัติ${xs.days[0].leaveType ? ': ' + xs.days[0].leaveType.replace(/[<>&"']/g, '') : ''}`;
+                    blockNote = 'ไม่นับว่าขาดส่งเวร — ถ้าเข้ามาทำงานจริง กรุณาแจ้งเวลาปฏิบัติงานก่อนลงเวลาครับ';
                 }
                 if (statusMsg) {
                     statusMsg.classList.remove('hidden');
-                    if (!isLeaveDay && !isDayOff) {
+                    if (!isLeaveDay && !isDayOff && externUser && !pendingLeaveToday) {
+                        // v4.03: no quick "tap a shift" chips for Extern - today's shift is picked in the
+                        // 7-day strip, is approved at once as before, and is marked as handed in late
+                        statusMsg.innerHTML = `
+                            <div class="xs-card-red">
+                                <div class="xs-title">${icon('clock')} วันนี้ยังไม่ส่งเวร</div>
+                                <div class="xs-sm">เข้างานได้ แต่ติดป้าย "ส่งช้า" ให้แอดมินเห็น</div>
+                                <button type="button" class="xs-btn xs-btn-line" onclick="externPickDay('${todayStr}', true)">${icon('clock')} แจ้งเวรวันนี้</button>
+                            </div>`;
+                    } else if (!isLeaveDay && !isDayOff && !pendingLeaveToday) {
                         statusMsg.innerHTML = `
                             <div class="p-2.5 bg-warning bg-opacity-10 border border-warning-subtle rounded-3 text-start">
                                 <div class="d-flex justify-content-between align-items-center mb-1.5">
@@ -2842,6 +2944,13 @@
                     btnIn.classList.remove('hidden');
                     btnOut.classList.add('hidden');
 
+                    // v4.03: for Extern the shift is on the button and in the 7-day strip already
+                    if (externUser) {
+                        const shiftShort = shortShift(shiftDetailToday);
+                        btnIn.innerHTML = `${icon('enter')} เข้างาน${shiftShort ? ' ' + shiftShort : ''}`;
+                        btnIn.setAttribute('aria-label', `เข้างาน${shiftShort ? ' เวร ' + shiftShort : ''}`);
+                        if (statusMsg) statusMsg.classList.add('hidden');
+                    } else
                     // Option 2: Show today's shift info even if they can clock in
                     if (hasSchedule && statusMsg) {
                         const timeInfo = shiftDetailToday.replace("⏰", "").trim();
@@ -2895,6 +3004,193 @@
                 onclick="this.closest('ul').querySelectorAll('.hist-older').forEach(e => e.classList.remove('hidden')); this.parentElement.remove();">ดูประวัติทั้งเดือน (${older} รายการ)</button></li>`);
             list.innerHTML = historyRows.join('');
         }
+
+        // ---- v4.03: Pharmacist Extern hands in shifts ahead of time ----
+        // The week ahead as seven icons: handed in (check + shift), not yet (plus), off or on
+        // leave (cup), handed in late (stopwatch). Next week is due by Friday 20:00.
+        // Shifts are picked right under the strip (owner, 24 Dec 2026): tap a missing day, tap a
+        // shift, and one "ส่ง N วัน" button writes them. Nothing is saved before that button.
+        const xs = { today: '', days: [], drafts: {}, sel: null, all: true, custom: false, cStart: '10:00', cEnd: '19:00', err: '', busy: false };
+
+        async function renderExternStrip(todayStr) {
+            const box = document.getElementById('externStrip');
+            if (!box) return;
+            try {
+                // same userId + date range shape as the clash check in submitLeaveRequest
+                const snap = await getDocs(query(collection(db, "schedules"),
+                    where("userId", "==", currentUser.lineUserId),
+                    where("date", ">=", todayStr),
+                    where("date", "<=", addDays(todayStr, 6))));
+                const byDate = {};
+                snap.docs.forEach(d => { const v = d.data(); if (v.date) byDate[v.date] = v; });
+                // leave still waiting for the admin: shown as "รออนุมัติลา", not as a missing day.
+                // Same read as loadMyLeaves(); if it fails those days simply read "not handed in".
+                let pending = [];
+                try {
+                    const lv = await getDocs(query(collection(db, "leave_requests"), where("userId", "==", currentUser.lineUserId)));
+                    pending = pendingLeaveRanges(lv.docs.map(d => d.data()));
+                } catch (err) { console.error('Pending leave lookup failed:', err); }
+                xs.today = todayStr;
+                xs.days = next7(todayStr, byDate, pending);
+                // a choice made on the page is dropped once that day is no longer missing
+                xs.drafts = pruneDrafts(xs.days, xs.drafts);
+                if (xs.sel && !xs.days.some(d => d.date === xs.sel && d.state === 'miss')) xs.sel = null;
+                drawExternStrip();
+                box.classList.remove('hidden');
+            } catch (err) {
+                // the strip is extra - if it cannot load, clocking in and out still work as before
+                console.error('Extern strip failed:', err);
+                box.classList.add('hidden');
+            }
+        }
+
+        function drawExternStrip() {
+            const box = document.getElementById('externStrip');
+            if (!box) return;
+            const days = xs.days;
+            const missing = missingCount(days);                       // nothing in the roster yet
+            const drafted = Object.keys(xs.drafts).length;            // picked here, not sent yet
+            const undone = missing - drafted;
+            const cells = days.map(d => {
+                const draft = d.state === 'miss' ? xs.drafts[d.date] : null;
+                const state = d.state === 'ok' ? (d.late ? 'xs-late' : 'xs-ok') : d.state === 'miss' ? (draft ? 'xs-draft' : 'xs-miss') : d.state === 'pending' ? 'xs-pend' : 'xs-off';
+                const cls = `xs-d ${state}${d.isToday ? ' xs-today' : ''}${d.date === xs.sel ? ' xs-sel' : ''}`;
+                const head = `<span aria-hidden="true">${d.dow}</span><b aria-hidden="true">${d.dom}</b>`;
+                if (d.state !== 'miss') return `<li><div class="${cls}" role="img" aria-label="${dayAria(d)}">${head}${icon(stateIcon(d))}${d.label ? `<span class="xs-t" aria-hidden="true">${d.label}</span>` : ''}</div></li>`;
+                const label = draft ? `${d.dow} ${d.dom} เลือกแล้ว ยังไม่ส่ง ${choiceLabel(draft)} แตะเพื่อแก้` : `${dayAria(d)} แตะเพื่อเลือกกะ`;
+                const body = draft ? `${icon(draft.off ? 'cup' : 'check')}${draft.off ? '' : `<span class="xs-t" aria-hidden="true">${choiceLabel(draft)}</span>`}` : icon('plus');
+                return `<li><button type="button" class="${cls}" data-date="${d.date}" aria-pressed="${d.date === xs.sel}" aria-label="${label}" onclick="externPickDay('${d.date}')">${head}${body}</button></li>`;
+            }).join('');
+
+            let picker = '';
+            const selDay = days.find(d => d.date === xs.sel);
+            if (selDay) {
+                const cur = xs.drafts[xs.sel];
+                const chips = QUICK_SHIFTS.map(([a, b]) => {
+                    const c = { start: a, end: b };
+                    return `<button type="button" class="xs-c${sameChoice(cur, c) ? ' on' : ''}" aria-pressed="${sameChoice(cur, c)}" aria-label="กะ ${a} ถึง ${b}" onclick="externChoose('${a}', '${b}')">${choiceLabel(c)}</button>`;
+                }).join('') + `<button type="button" class="xs-c${cur?.off ? ' on' : ''}" aria-pressed="${!!cur?.off}" aria-label="วันหยุด" onclick="externChoose()">${icon('cup')} หยุด</button>`;
+                picker = `
+                    <div class="xs-pick" id="xsPick" role="group" aria-label="เลือกกะ ${selDay.dow} ${selDay.dom}">
+                        <div class="xs-pick-h"><b>${selDay.dow}. ${selDay.dom}</b> เลือกกะ</div>
+                        <div class="xs-g3">${chips}</div>
+                        ${missing > 1 ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsAll" ${xs.all ? 'checked' : ''} onchange="externSetAll(this.checked)"><span class="xs-sw" aria-hidden="true"></span><span>ใช้กะนี้กับวันที่ขาดทั้งหมด (${missing} วัน)</span></label>` : ''}
+                        <div class="xs-pick-foot">
+                            <button type="button" class="xs-link" aria-expanded="${xs.custom}" aria-controls="xsCustom" onclick="externToggleCustom()">${icon('pencil', 16)} เวลาอื่น</button>
+                            ${cur ? `<button type="button" class="xs-link" onclick="externClearDay()">ไม่ส่งวันนี้</button>` : ''}
+                        </div>
+                        ${xs.custom ? `<div class="xs-custom" id="xsCustom">
+                            <label>เริ่ม<input type="time" id="xsStart" value="${xs.cStart}" oninput="externCustomInput()"></label>
+                            <label>เลิกงาน<input type="time" id="xsEnd" value="${xs.cEnd}" oninput="externCustomInput()"></label>
+                            <div class="xs-err" role="alert">${xs.err}</div>
+                            <button type="button" class="xs-btn xs-btn-line" onclick="externUseCustom()">ใช้เวลานี้</button>
+                        </div>` : ''}
+                    </div>`;
+            }
+
+            let action = '';
+            if (drafted) action = `
+                    ${selDay ? '' : `<div class="xs-hint">ขอบน้ำเงิน = เลือกแล้ว ยังไม่ส่ง · แตะวันเพื่อแก้</div>`}
+                    <button type="button" class="xs-btn xs-btn-pri" id="xsSend" ${xs.busy ? 'disabled' : ''} onclick="externSendDrafts()">${xs.busy
+                        ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> กำลังส่ง...' : `${icon('check')} ส่ง ${drafted} วัน`}</button>`;
+            else if (missing && !selDay) action = `<button type="button" class="xs-btn xs-btn-pri" onclick="externPickDay('${days.find(d => d.state === 'miss').date}', true)">${icon('plus')} ส่งเวร ${missing} วัน</button>`;
+
+            box.innerHTML = `
+                    <div class="xs-head"><span>7 วันข้างหน้า</span>${undone > 0 ? `<span class="xs-pill xs-pill-miss" role="img" aria-label="ยังไม่ส่ง ${undone} วัน">${icon('plus')} ${undone}</span>` : ''}${drafted
+                        ? `<span class="xs-pill xs-pill-draft" role="img" aria-label="เลือกแล้ว ยังไม่ส่ง ${drafted} วัน">${icon('pencil')} ${drafted}</span>` : ''}${!missing
+                        ? `<span class="xs-pill xs-pill-ok" role="img" aria-label="ส่งครบแล้ว">${icon('check')}</span>` : ''}</div>
+                    <ul class="xs-wk">${cells}</ul>
+                    ${picker}
+                    <div class="xs-due" title="เวรของสัปดาห์ถัดไป (จ. - อา.) ส่งภายในวันศุกร์ 20:00 น. ส่งหลังจากนั้นยังลงเวลาได้ แต่ติดป้ายส่งช้า">${icon('clock')}<span>เวรสัปดาห์หน้า ส่งภายใน <b>${DEADLINE_LABEL}</b></span></div>
+                    ${action}
+                    <div class="xs-legend" aria-hidden="true"><span>${icon('check')} ส่งแล้ว</span><span>${icon('plus')} ยังไม่ส่ง</span><span>${icon('cup')} หยุด/ลา</span>${days.some(d => d.state === 'pending') ? `<span>${icon('hourglass')} รออนุมัติลา</span>` : ''}<span>${icon('clock')} ส่งช้า</span></div>`;
+        }
+        const xsFocus = (sel) => document.querySelector(`#externStrip ${sel}`)?.focus({ preventScroll: true });
+
+        // Tap a day that has nothing handed in: the picker opens under the strip. Tap it again to close.
+        window.externPickDay = (date, keepOpen) => {
+            if (xs.busy) return;
+            if (xs.sel === date && !keepOpen) xs.sel = null;
+            else {
+                xs.sel = date;
+                // "use for every missing day" starts on; once some days are picked it starts off,
+                // so changing one day does not wipe the others
+                xs.all = !Object.keys(xs.drafts).length;
+                xs.custom = false; xs.err = '';
+            }
+            drawExternStrip();
+            if (xs.sel) { xsFocus('.xs-c'); if (keepOpen) document.getElementById('externStrip').scrollIntoView({ block: 'nearest' }); }
+            else xsFocus(`button[data-date="${date}"]`);
+        };
+        window.externSetAll = (on) => { xs.all = !!on; };
+        // a shift chip (start, end) or "หยุด" (no arguments)
+        window.externChoose = (start, end) => {
+            if (!xs.sel || xs.busy) return;
+            xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, start ? { start, end } : { off: true }, xs.all && missingCount(xs.days) > 1);
+            xs.sel = null; xs.custom = false; xs.err = '';
+            drawExternStrip();
+            xsFocus('#xsSend');
+        };
+        window.externToggleCustom = () => { xs.custom = !xs.custom; xs.err = ''; drawExternStrip(); xsFocus(xs.custom ? '#xsStart' : '.xs-link'); };
+        window.externCustomInput = () => { xs.cStart = document.getElementById('xsStart').value; xs.cEnd = document.getElementById('xsEnd').value; };
+        window.externUseCustom = () => {
+            window.externCustomInput();
+            if (!validTimes(xs.cStart, xs.cEnd)) { xs.err = 'เวลาเริ่มงานต้องมาก่อนเวลาเลิกงาน'; drawExternStrip(); xsFocus('#xsStart'); return; }
+            window.externChoose(xs.cStart, xs.cEnd);
+        };
+        window.externClearDay = () => {
+            const date = xs.sel;
+            delete xs.drafts[date]; xs.sel = null;
+            drawExternStrip();
+            xsFocus(`button[data-date="${date}"]`);
+        };
+
+        // The one send button. Same documents as the "แจ้งเวร" form: neighbouring days with the
+        // same shift go out as one notice (writeRequest), approved at once, late days marked.
+        window.externSendDrafts = async () => {
+            if (xs.busy || !Object.keys(xs.drafts).length) return;
+            xs.busy = true; xs.sel = null;
+            drawExternStrip();
+            let sent = 0, lateDays = 0, failed = null;
+            try {
+                // read the roster again first: a day that got a shift meanwhile is never written over
+                const picked = Object.keys(xs.drafts).length;
+                await renderExternStrip(xs.today);
+                const groups = draftGroups(xs.drafts);
+                const skipped = picked - Object.keys(xs.drafts).length;
+                const sentAtMs = Date.now();   // one press = one submitBatch
+                for (const g of groups) {
+                    const c = g.choice;
+                    const r = await writeRequest({
+                        type: 'แจ้งเวลาปฏิบัติงาน', start: g.start, end: g.end, startTime: c.start || '', endTime: c.end || '',
+                        finalReason: c.off ? '[แจ้งวันหยุด] (ไม่มีเหตุผลเพิ่มเติม)' : `[ลงเวร ${c.start} - ${c.end}] (ไม่มีเหตุผลเพิ่มเติม)`,
+                        attachLink: '', externOff: !!c.off, sentAtMs
+                    });
+                    g.dates.forEach(d => delete xs.drafts[d]);
+                    sent += g.dates.length; lateDays += r.lateDays;
+                }
+                const skipNote = skipped ? `<br><small class="text-muted">ข้าม ${skipped} วันที่มีเวรอยู่แล้ว (ไม่เขียนทับ)</small>` : '';
+                if (!sent) Swal.fire('ไม่มีวันที่ต้องส่ง', `วันที่เลือกมีเวรอยู่แล้ว${skipNote}`, 'info');
+                else if (lateDays) Swal.fire('บันทึกแล้ว · ส่งช้า', `ส่ง ${sent} วัน อนุมัติอัตโนมัติ ลงเวลาได้ตามปกติ<br><small class="text-muted">ส่งหลังกำหนด (${DEADLINE_LABEL}) ${lateDays} วัน ระบบติดป้าย "ส่งช้า" ไว้</small>${skipNote}`, 'warning');
+                else Swal.fire('สำเร็จ', `ส่งเวร ${sent} วันเรียบร้อย (อนุมัติอัตโนมัติ)${skipNote}`, 'success');
+            } catch (e) {
+                failed = e;
+            } finally {
+                xs.busy = false;
+            }
+            if (failed) Swal.fire('ส่งไม่สำเร็จ', `${sent ? `ส่งแล้ว ${sent} วัน ที่เหลือยังไม่ได้ส่ง<br>` : ''}${failed.message || failed}`, 'error');
+            loadSchedule();
+            loadHistory(); // reads the roster again: strip, today's shift and the clock-in button
+        };
+
+        // Extern: hand in the chosen days as days off (no times needed).
+        window.setExternDayOff = (btn) => {
+            document.querySelectorAll('.shift-chip-compact').forEach(c => c.classList.remove('active'));
+            btn.classList.add('active');
+        };
+        // typing a time by hand means it is a working day after all
+        ['reqStartTime', 'reqEndTime'].forEach(id => document.getElementById(id)?.addEventListener('input',
+            () => document.getElementById('externOffChip')?.classList.remove('active')));
 
         // The page is open after 23:00 with a shift still running: clock out for the person.
         // v4.02: the stamp is clock-in + up to 9 h for the day, not a flat 23:00.
@@ -3087,6 +3383,63 @@
             } else summaryDiv.classList.add('hidden');
         };
 
+        // The one place a request is written: the request form, the quick shift chips and the
+        // Extern inline picker all end here. A work-schedule notice is approved at once and goes
+        // straight onto the roster; anything else waits for the admin.
+        async function writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff, sentAtMs = Date.now() }) {
+            const isWorkSchedule = (type === 'แจ้งเวลาปฏิบัติงาน');
+            const externUser = isExternDept(currentUser.dept);
+            // Auto-Approve logic for Work Schedule
+            const currentStatus = isWorkSchedule ? "Approved" : "Pending";
+
+            // a day-off notice has no shift time, so it only goes on the roster (schedules)
+            if (!externOff) await addDoc(collection(db, "leave_requests"), {
+                userId: currentUser.lineUserId, name: currentUser.name, dept: currentUser.dept,
+                type, startDate: start, endDate: end, reason: finalReason,
+                attachLink, status: currentStatus, requestedAt: serverTimestamp(),
+                ...(startTime && endTime ? { reqStartTime: startTime, reqEndTime: endTime } : {})
+            });
+
+            let lateDays = 0, editedDays = 0;
+            if (isWorkSchedule) {
+                let c = new Date(start), finish = new Date(end);
+                const shiftDetail = externOff ? DAY_OFF_DETAIL : `⏰ ${startTime} - ${endTime}`;
+                const batchPromises = [];
+                // Extern only: what is on the roster for those days decides between a hand-in
+                // (can be late) and a change (keeps its marks, "แก้เวร" after the deadline)
+                const onRoster = {};
+                if (externUser) {
+                    const had = await getDocs(query(collection(db, "schedules"),
+                        where("userId", "==", currentUser.lineUserId), where("date", ">=", start), where("date", "<=", end)));
+                    had.docs.forEach(d => { const v = d.data(); if (v.date) onRoster[v.date] = v; });
+                }
+                const startedMs = accountStartMs(currentUser);   // first 7 days of the account: nothing is late
+
+                while (c <= finish) {
+                    let ds = c.toLocaleDateString('sv');
+                    batchPromises.push(setDoc(doc(db, "schedules", `${currentUser.lineUserId}_${ds}`), {
+                        userId: currentUser.lineUserId, name: currentUser.name, date: ds, shiftDetail: shiftDetail,
+                        reason: finalReason, attachLink: attachLink || '', timestamp: serverTimestamp(),
+                        // Extern only: lateSubmit / submitBatch / submitDeadline + when it was sent,
+                        // or - for a change - the marks it already had + editedAfterDeadline / editedAt
+                        ...(externUser ? {
+                            ...stampFor(ds, sentAtMs, onRoster[ds], startedMs),
+                            submittedAt: onRoster[ds]?.submittedAt || serverTimestamp(),
+                            ...(onRoster[ds] ? { editedAt: serverTimestamp() } : {})
+                        } : {})
+                    }));
+                    if (externUser) {
+                        const st = stampFor(ds, sentAtMs, onRoster[ds], startedMs);
+                        if (!onRoster[ds] && st.lateSubmit) lateDays++;
+                        if (onRoster[ds] && st.editedAfterDeadline) editedDays++;
+                    }
+                    c.setDate(c.getDate() + 1);
+                }
+                await Promise.all(batchPromises);
+            }
+            return { lateDays, editedDays };
+        }
+
         window.submitLeaveRequest = async () => {
             const type = document.getElementById('leaveType').value;
             const start = document.getElementById('leaveStart').value;
@@ -3105,7 +3458,12 @@
 
             let finalReason = reason || "";
             const isWorkSchedule = (type === 'แจ้งเวลาปฏิบัติงาน');
-            if (isWorkSchedule) {
+            // v4.03 (Pharmacist Extern only): late hand-ins are marked, and days can be handed in as days off
+            const externUser = isExternDept(currentUser.dept);
+            const externOff = externUser && isWorkSchedule && !!document.getElementById('externOffChip')?.classList.contains('active');
+            if (externOff) {
+                finalReason = `[แจ้งวันหยุด] ${reason || '(ไม่มีเหตุผลเพิ่มเติม)'}`;
+            } else if (isWorkSchedule) {
                 if (!startTime || !endTime) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุเวลาเริ่มและสิ้นสุดงาน', 'warning');
                 if (startTime >= endTime) return Swal.fire('ข้อมูลผิดพลาด', 'เวลาเริ่มงานต้องมาก่อนเวลาเลิกงาน', 'warning');
                 finalReason = `[ลงเวร ${startTime} - ${endTime}] ${reason || '(ไม่มีเหตุผลเพิ่มเติม)'}`;
@@ -3132,7 +3490,7 @@
                         const ok = await Swal.fire({
                             icon: 'warning',
                             title: 'มีเวรอยู่แล้วในช่วงวันที่เลือก',
-                            html: `<div class="text-start small">ข้อมูลเดิมต่อไปนี้จะถูกแทนที่ด้วย <b>${startTime} - ${endTime}</b>:
+                            html: `<div class="text-start small">ข้อมูลเดิมต่อไปนี้จะถูกแทนที่ด้วย <b>${externOff ? 'วันหยุด' : `${startTime} - ${endTime}`}</b>:
                                    <ul class="mt-2 mb-1 ps-3">${lines}</ul>${more}</div>`,
                             showCancelButton: true,
                             confirmButtonText: 'แทนที่เลย',
@@ -3154,34 +3512,11 @@
             }
 
             try {
-                // Auto-Approve logic for Work Schedule
-                const currentStatus = isWorkSchedule ? "Approved" : "Pending";
-
-                await addDoc(collection(db, "leave_requests"), {
-                    userId: currentUser.lineUserId, name: currentUser.name, dept: currentUser.dept,
-                    type, startDate: start, endDate: end, reason: finalReason,
-                    attachLink, status: currentStatus, requestedAt: serverTimestamp(),
-                    ...(startTime && endTime ? { reqStartTime: startTime, reqEndTime: endTime } : {})
-                });
-
-                if (isWorkSchedule) {
-                    let c = new Date(start), finish = new Date(end);
-                    const shiftDetail = `⏰ ${startTime} - ${endTime}`;
-                    const batchPromises = [];
-
-                    while (c <= finish) {
-                        let ds = c.toLocaleDateString('sv');
-                        batchPromises.push(setDoc(doc(db, "schedules", `${currentUser.lineUserId}_${ds}`), {
-                            userId: currentUser.lineUserId, name: currentUser.name, date: ds, shiftDetail: shiftDetail,
-                            reason: finalReason, attachLink: attachLink || '', timestamp: serverTimestamp()
-                        }));
-                        c.setDate(c.getDate() + 1);
-                    }
-                    await Promise.all(batchPromises);
-                    Swal.fire('สำเร็จ', 'บันทึกเวลาปฏิบัติงานเรียบร้อย (อนุมัติอัตโนมัติ)', 'success');
-                } else {
-                    Swal.fire('ส่งคำขอแล้ว', 'กรุณารอแอดมินอนุมัติ', 'success');
-                }
+                const { lateDays, editedDays } = await writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff });
+                if (!isWorkSchedule) Swal.fire('ส่งคำขอแล้ว', 'กรุณารอแอดมินอนุมัติ', 'success');
+                else if (!lateDays && editedDays) Swal.fire('บันทึกแล้ว · แก้เวร', `อนุมัติอัตโนมัติ การแก้ไม่นับเป็นส่งช้า<br><small class="text-muted">แก้หลังกำหนด (${DEADLINE_LABEL}) ${editedDays} วัน ระบบติดป้าย "แก้เวร" ให้แอดมินเห็น</small>`, 'info');
+                else if (lateDays) Swal.fire('บันทึกแล้ว · ส่งช้า', `อนุมัติอัตโนมัติ ลงเวลาได้ตามปกติ<br><small class="text-muted">ส่งหลังกำหนด (${DEADLINE_LABEL}) ${lateDays} วัน ระบบติดป้าย "ส่งช้า" ไว้</small>`, 'warning');
+                else Swal.fire('สำเร็จ', externOff ? 'บันทึกวันหยุดเรียบร้อย' : 'บันทึกเวลาปฏิบัติงานเรียบร้อย (อนุมัติอัตโนมัติ)', 'success');
 
                 const lForm = document.getElementById('leaveFormSection');
                 if (lForm && !lForm.classList.contains('hidden')) {
