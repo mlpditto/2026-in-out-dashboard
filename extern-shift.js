@@ -92,6 +92,41 @@ export function submitStamp(ds, nowMs) {
     return { lateSubmit: isLateSubmit(ds, nowMs), submitBatch: nowMs, submitDeadline: new Date(submitDeadlineMs(ds)).toISOString() };
 }
 
+// ---- inline picker (owner, 24 Dec 2026: pick the shift under the strip, no full-page form) ----
+// A choice is { start: '09:00', end: '18:00' } or { off: true }. Choices are only kept on the
+// page ("drafts", date -> choice) until the person presses the one send button.
+export const QUICK_SHIFTS = [['08:00', '17:00'], ['09:00', '18:00'], ['10:00', '19:00'], ['11:00', '20:00'], ['12:00', '21:00']];
+export const choiceDetail = (c) => (c.off ? DAY_OFF_DETAIL : `⏰ ${c.start} - ${c.end}`);   // the shiftDetail the form writes
+export const choiceLabel = (c) => (c.off ? 'หยุด' : shortShift(choiceDetail(c)));
+export const sameChoice = (a, b) => !!a && !!b && (a.off ? !!b.off : !b.off && a.start === b.start && a.end === b.end);
+export const validTimes = (start, end) => /^\d\d:\d\d$/.test(start || '') && /^\d\d:\d\d$/.test(end || '') && start < end;
+
+// Put a choice on the tapped day, or on every day that still has nothing handed in.
+// A day that already has a shift, a day off or leave is never touched.
+export function applyChoice(days, drafts, selDate, choice, all) {
+    const out = { ...drafts };
+    days.forEach(d => { if (d.state === 'miss' && (all || d.date === selDate)) out[d.date] = choice; });
+    return out;
+}
+
+// After the roster is read again: forget choices for days that are no longer missing.
+export function pruneDrafts(days, drafts) {
+    const out = {};
+    days.forEach(d => { if (d.state === 'miss' && drafts?.[d.date]) out[d.date] = drafts[d.date]; });
+    return out;
+}
+
+// Neighbouring days with the same choice go out as one notice, like one date range in the form.
+export function draftGroups(drafts) {
+    const groups = [];
+    Object.keys(drafts || {}).sort().forEach(date => {
+        const g = groups[groups.length - 1];
+        if (g && addDays(g.end, 1) === date && sameChoice(g.choice, drafts[date])) { g.end = date; g.dates.push(date); }
+        else groups.push({ start: date, end: date, choice: drafts[date], dates: [date] });
+    });
+    return groups;
+}
+
 // ---- line icons (from the owner-picked mock v2). Decorative: the control carries the label. ----
 const PATHS = {
     cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c3 2.5 9 2.5 12 0v-4.5"/><path d="M22 9v6"/>',
@@ -99,7 +134,8 @@ const PATHS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
     cup: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h2a2 2 0 0 1 0 5h-2"/><path d="M8 3v3M12 3v3"/>',
     clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M9 2h6"/>',
-    enter: '<path d="M14 4h5v16h-5"/><path d="M3 12h11M10 8l4 4-4 4"/>'
+    enter: '<path d="M14 4h5v16h-5"/><path d="M3 12h11M10 8l4 4-4 4"/>',
+    pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>'
 };
 export const icon = (name, size = 18) =>
     `<svg class="xs-ico" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name] || ''}</svg>`;

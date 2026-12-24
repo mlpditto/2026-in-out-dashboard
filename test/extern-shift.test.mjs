@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     isExternDept, deptLabel, weekMonday, submitDeadlineMs, isLateSubmit, shortShift,
-    dayState, next7, missingCount, firstMissingRun, lateCount, submitStamp, dayAria, stateIcon, DAY_OFF_DETAIL
+    dayState, next7, missingCount, firstMissingRun, lateCount, submitStamp, dayAria, stateIcon, DAY_OFF_DETAIL,
+    applyChoice, pruneDrafts, draftGroups, choiceDetail, choiceLabel, sameChoice, validTimes
 } from '../extern-shift.js';
 
 const th = (s) => Date.parse(s + '+07:00');   // Thai wall clock -> ms
@@ -112,4 +113,59 @@ test('fields added to an Extern schedule document', () => {
     const now = th('2026-12-26T10:00:00');
     assert.deepEqual(submitStamp('2026-12-28', now), { lateSubmit: true, submitBatch: now, submitDeadline: '2026-12-25T13:00:00.000Z' });
     assert.equal(submitStamp('2027-01-04', now).lateSubmit, false);
+});
+
+// ---- inline picker ----
+const WEEK = () => next7('2026-12-24', {
+    '2026-12-24': { shiftDetail: '⏰ 09:00 - 18:00' },
+    '2026-12-26': { shiftDetail: DAY_OFF_DETAIL },
+    '2026-12-27': { shiftDetail: '🌴 ลาพักร้อน' }
+});   // missing: 25, 28, 29, 30
+const S0918 = { start: '09:00', end: '18:00' }, S1019 = { start: '10:00', end: '19:00' }, OFF = { off: true };
+
+test('a choice is written exactly like the form writes it', () => {
+    assert.equal(choiceDetail(S0918), '⏰ 09:00 - 18:00');
+    assert.equal(choiceDetail(OFF), DAY_OFF_DETAIL);
+    assert.equal(choiceLabel(S0918), '09-18');
+    assert.equal(choiceLabel({ start: '08:30', end: '17:00' }), '08:30-17');
+    assert.equal(choiceLabel(OFF), 'หยุด');
+    assert.equal(dayState({ shiftDetail: choiceDetail(S0918) }).state, 'ok');
+    assert.equal(dayState({ shiftDetail: choiceDetail(OFF) }).state, 'off');
+    assert.equal(sameChoice(S0918, { start: '09:00', end: '18:00' }), true);
+    assert.equal(sameChoice(S0918, S1019), false);
+    assert.equal(sameChoice(OFF, { off: true }), true);
+    assert.equal(sameChoice(OFF, S0918), false);
+    assert.equal(validTimes('09:00', '18:00'), true);
+    assert.equal(validTimes('18:00', '09:00'), false);
+    assert.equal(validTimes('09:00', '09:00'), false);
+    assert.equal(validTimes('', '18:00'), false);
+});
+
+test('switch on: the choice goes on every missing day, and on nothing else', () => {
+    const d = applyChoice(WEEK(), {}, '2026-12-29', S0918, true);
+    assert.deepEqual(Object.keys(d).sort(), ['2026-12-25', '2026-12-28', '2026-12-29', '2026-12-30']);
+    assert.ok(Object.values(d).every(c => sameChoice(c, S0918)));
+});
+
+test('switch off: only the tapped day; a day that already has something is never drafted', () => {
+    let d = applyChoice(WEEK(), {}, '2026-12-29', S0918, false);
+    assert.deepEqual(d, { '2026-12-29': S0918 });
+    d = applyChoice(WEEK(), d, '2026-12-30', OFF, false);
+    assert.deepEqual(d, { '2026-12-29': S0918, '2026-12-30': OFF });
+    assert.deepEqual(applyChoice(WEEK(), {}, '2026-12-24', S1019, false), {});   // has a shift
+    assert.deepEqual(applyChoice(WEEK(), {}, '2026-12-27', S1019, false), {});   // on leave
+});
+
+test('choices for days that got a shift meanwhile are dropped before sending', () => {
+    const drafts = { '2026-12-25': S0918, '2026-12-28': S0918 };
+    const later = next7('2026-12-24', { '2026-12-25': { shiftDetail: '☀️ เช้า (08:00 - 17:00)' } });
+    assert.deepEqual(pruneDrafts(later, drafts), { '2026-12-28': S0918 });
+});
+
+test('neighbouring days with the same shift are sent as one range', () => {
+    const g = draftGroups({ '2026-12-30': S0918, '2026-12-25': S0918, '2026-12-28': S0918, '2026-12-29': S0918 });
+    assert.deepEqual(g.map(x => [x.start, x.end, x.dates.length]), [['2026-12-25', '2026-12-25', 1], ['2026-12-28', '2026-12-30', 3]]);
+    const mixed = draftGroups({ '2026-12-28': S0918, '2026-12-29': S1019, '2026-12-30': OFF, '2026-12-31': OFF });
+    assert.deepEqual(mixed.map(x => [x.start, x.end, choiceLabel(x.choice)]), [['2026-12-28', '2026-12-28', '09-18'], ['2026-12-29', '2026-12-29', '10-19'], ['2026-12-30', '2026-12-31', 'หยุด']]);
+    assert.deepEqual(draftGroups({}), []);
 });
