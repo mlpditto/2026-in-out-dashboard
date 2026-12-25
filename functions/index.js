@@ -9,6 +9,7 @@
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 
@@ -83,6 +84,39 @@ exports.weeklyCafeReport = onSchedule({
         db: admin.firestore(),
         now: new Date(),
         dryRun,
+        mail: dryRun ? undefined : {
+            from: CAFE_REPORT_FROM.value(),
+            to: CAFE_REPORT_TO.value(),
+            appPassword: CAFE_REPORT_GMAIL_APP_PASSWORD.value()
+        }
+    });
+});
+
+/**
+ * Same-shift alert - when a Pharmacist Extern hands in a shift that another Pharmacist Extern
+ * already has on that day (same start and end), the owner gets one email right away.
+ * It only reports: the hand-in is saved as usual and nothing on the roster is changed.
+ *
+ * Uses the same mail secrets as the weekly CAFE report (sender, owner's address, App Password).
+ * Set SHIFT_CLASH_DRY_RUN=true in functions/.env to log a count without sending.
+ */
+exports.shiftClashAlert = onDocumentWritten({
+    document: 'schedules/{schedId}',
+    region: REGION,
+    secrets: [CAFE_REPORT_FROM, CAFE_REPORT_TO, CAFE_REPORT_GMAIL_APP_PASSWORD],
+    timeoutSeconds: 60,
+    memory: '256MiB'
+}, async (event) => {
+    const { handleScheduleWrite, firestoreStore } = require('./shift-clash/run');
+    const { sendWithGmail } = require('./cafe-report/run');
+    const dryRun = String(process.env.SHIFT_CLASH_DRY_RUN || '').toLowerCase() === 'true';
+    const change = event.data;
+    await handleScheduleWrite({
+        store: firestoreStore(admin.firestore()),
+        before: change && change.before.exists ? change.before.data() : undefined,
+        after: change && change.after.exists ? change.after.data() : undefined,
+        dryRun,
+        send: sendWithGmail,
         mail: dryRun ? undefined : {
             from: CAFE_REPORT_FROM.value(),
             to: CAFE_REPORT_TO.value(),

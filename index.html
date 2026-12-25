@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.03</title>
+    <title>MLP Time Attendance v4.04</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -377,6 +377,10 @@
         .xs-err { grid-column: 1 / -1; font-size: 0.78rem; color: #b32020; font-weight: 700; }
         .xs-err:empty { display: none; }
         .xs-hint { font-size: 0.75rem; color: #5a6478; margin-top: 2px; }
+        /* v4.04: "not sure yet? hand it in anyway" note under the deadline line */
+        .xs-tip { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #eef3ff; color: #1c3d8f; font-size: 0.8rem; line-height: 1.45; text-align: left; }
+        .xs-tip .xs-ico { margin-top: 2px; vertical-align: 0; }
+        .xs-tip b { color: #12307a; }
         .xs-btn:disabled { opacity: .6; }
         .xs-dept { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
         .xs-off-chip { border-color: #5d6577 !important; color: #5d6577 !important; }
@@ -1248,7 +1252,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.03</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.04</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -3102,6 +3106,7 @@
                     <ul class="xs-wk">${cells}</ul>
                     ${picker}
                     <div class="xs-due" title="เวรของสัปดาห์ถัดไป (จ. - อา.) ส่งภายในวันศุกร์ 20:00 น. ส่งหลังจากนั้นยังลงเวลาได้ แต่ติดป้ายส่งช้า">${icon('clock')}<span>เวรสัปดาห์หน้า ส่งภายใน <b>${DEADLINE_LABEL}</b></span></div>
+                    ${missing ? `<div class="xs-tip">${icon('pencil', 16)}<span>ยังไม่แน่ใจเวร? <b>ส่งไว้ก่อนได้</b> แก้ทีหลังได้ที่ "แจ้งลา / เวร" การแก้ไม่นับเป็นส่งช้า</span></div>` : ''}
                     ${action}
                     <div class="xs-legend" aria-hidden="true"><span>${icon('check')} ส่งแล้ว</span><span>${icon('plus')} ยังไม่ส่ง</span><span>${icon('cup')} หยุด/ลา</span>${days.some(d => d.state === 'pending') ? `<span>${icon('hourglass')} รออนุมัติลา</span>` : ''}<span>${icon('clock')} ส่งช้า</span></div>`;
         }
