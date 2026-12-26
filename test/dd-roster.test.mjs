@@ -1,7 +1,7 @@
 // Unit tests of the staff list copied for DD. Made-up people only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanText, isPharmacyDept, isWorkingNow, ddRosterPeople, ddRosterText } from '../dd-roster.js';
+import { cleanText, isPharmacyDept, isTraineeDept, isWorkingNow, ddRosterPeople, ddRosterText } from '../dd-roster.js';
 
 const TODAY = '2026-12-26';
 
@@ -27,6 +27,22 @@ test('isPharmacyDept: pharmacy names in, the rest out', () => {
     for (const d of ['CAFE', 'ทั่วไป (General)', '💻 IT', 'Admin', '💰 Sales', '', undefined]) assert.equal(isPharmacyDept(d), false, String(d));
 });
 
+test('isTraineeDept: Extern and Intern in every spelling the app writes, staff out', () => {
+    for (const d of ['Pharmacist Extern', '🎓 Pharmacist Extern', '🎓 Pharmacist Intern (ex)', 'pharmacist intern', 'Intern เภสัช', 'EXTERN', 'นักศึกษาเภสัช', 'เภสัช (ฝึกงาน)']) assert.equal(isTraineeDept(d), true, d);
+    for (const d of ['Pharmacy', '💊 Pharmacy', 'เภสัชกร', 'คลังยา', 'Internal Pharmacy', 'External Pharmacy', 'CAFE', '', undefined]) assert.equal(isTraineeDept(d), false, String(d));
+});
+
+test('ddRosterText: leaves out Extern and Intern who are approved and still working', () => {
+    const text = ddRosterText([
+        full({ name: 'อยู่ในรายชื่อ' }),
+        full({ name: 'นศ หนึ่ง', dept: 'Pharmacist Extern', endDate: '2027-02-28' }),
+        full({ name: 'นศ สอง', dept: '🎓 Pharmacist Extern' }),
+        full({ name: 'นศ สาม', dept: '🎓 Pharmacist Intern (ex)' }),
+        full({ name: 'นศ สี่', dept: 'Intern เภสัช' })
+    ], TODAY);
+    assert.equal(text, 'อยู่ในรายชื่อ\tPharmacy');
+});
+
 test('isWorkingNow: approved only, and not past the end date', () => {
     assert.equal(isWorkingNow({ status: 'Approved' }, TODAY), true);
     assert.equal(isWorkingNow({ status: 'Approved', endDate: TODAY }, TODAY), true);      // last day still counts
@@ -38,11 +54,11 @@ test('isWorkingNow: approved only, and not past the end date', () => {
 
 test('ddRosterText: one line a person, name then tab then department', () => {
     const text = ddRosterText([
-        full({ name: 'ทดสอบ สอง', dept: '🎓 Pharmacist Extern' }),
+        full({ name: 'ทดสอบ สอง', dept: 'เภสัชกร' }),
         full({ name: 'Test One', dept: '💊 Pharmacy' }),
         full({ name: 'ทดสอบ หนึ่ง', dept: 'Pharmacy' })
     ], TODAY);
-    assert.equal(text, 'Test One\tPharmacy\nทดสอบ สอง\tPharmacist Extern\nทดสอบ หนึ่ง\tPharmacy');
+    assert.equal(text, 'Test One\tPharmacy\nทดสอบ สอง\tเภสัชกร\nทดสอบ หนึ่ง\tPharmacy');
 });
 
 test('ddRosterText: leaves out pending, archived, ended and non-pharmacy people', () => {

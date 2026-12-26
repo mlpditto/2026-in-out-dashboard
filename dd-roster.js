@@ -20,6 +20,12 @@ export function cleanText(value) {
 // เภสัช, คลังยา.
 export const isPharmacyDept = (dept) => /pharmac|เภสัช|คลังยา/i.test(String(dept || ''));
 
+// Owner, 26 Dec 2026, later the same day: no Extern and no Intern. DD offers these names as
+// the pharmacist and the checker; a trainee is typed in DD by hand when needed.
+// "Pharmacist Extern", "Pharmacist Intern (ex)", "Intern เภสัช" (the label admin.js writes), and
+// a department that says นักศึกษา or ฝึกงาน. Whole words only: "Internal" is not a trainee.
+export const isTraineeDept = (dept) => /(^|[^a-z])(extern|intern)([^a-z]|$)|นักศึกษา|ฝึกงาน/i.test(String(dept || ''));
+
 // Approved, and the last working day (endDate, "YYYY-MM-DD") has not passed. The staff tab
 // keeps a person whose end date is over as Approved with a red "หมดเวลาแล้ว" badge until the
 // admin archives them; such a person is not working any more, so they are left out here.
@@ -41,7 +47,7 @@ export function ddRosterPeople(users, today) {
     const seen = new Set();
     const out = [];
     for (const u of users || []) {
-        if (!isWorkingNow(u, today) || !isPharmacyDept(u.dept)) continue;
+        if (!isWorkingNow(u, today) || !isPharmacyDept(u.dept) || isTraineeDept(u.dept)) continue;
         const name = cleanText(u.name), dept = cleanText(u.dept);
         if (!name || seen.has(name + '\t' + dept)) continue;
         seen.add(name + '\t' + dept);

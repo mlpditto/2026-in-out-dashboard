@@ -3249,7 +3249,7 @@ window.copyDdRoster = async () => {
     const text = ddRosterText(users, today);
     const count = ddRosterPeople(users, today).length;
     if (!count) {
-        Swal.fire({ icon: 'info', title: 'ไม่มีรายชื่อให้คัดลอก', text: 'ยังไม่มีพนักงานแผนกยาที่อนุมัติแล้วและยังทำงานอยู่' });
+        Swal.fire({ icon: 'info', title: 'ไม่มีรายชื่อให้คัดลอก', text: 'ยังไม่มีพนักงานแผนกยาที่อนุมัติแล้วและยังทำงานอยู่ (ไม่นับ Extern และ Intern)' });
         return;
     }
     let copied = false;
@@ -3261,7 +3261,7 @@ window.copyDdRoster = async () => {
         title: copied ? `คัดลอกแล้ว ${count} คน` : 'คัดลอกอัตโนมัติไม่ได้',
         html: `<p class="dd-copy-note">${copied ? 'นำไปวางในแอป DD ได้เลย ข้อความที่คัดลอกมีเท่านี้:' : 'เลือกข้อความในกล่องแล้วคัดลอกเอง:'}</p>
             <textarea id="ddCopyOut" class="form-control dd-copy-out" readonly aria-label="รายชื่อที่คัดลอกให้ DD"></textarea>
-            <p class="dd-copy-note mt-2 mb-0">มีเฉพาะชื่อและแผนก ไม่มีเบอร์ รหัสพนักงาน รูป เวลาเข้างาน หรือตารางเวร</p>`,
+            <p class="dd-copy-note mt-2 mb-0">มีเฉพาะชื่อและแผนก ไม่รวม Extern และ Intern ไม่มีเบอร์ รหัสพนักงาน รูป เวลาเข้างาน หรือตารางเวร</p>`,
         confirmButtonText: 'ปิด',
         didOpen: () => {
             const box = document.getElementById('ddCopyOut');
