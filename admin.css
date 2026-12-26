@@ -1755,3 +1755,10 @@ thead th {
     .tl-pin { top: -6px; }
 }
 @media print { .tl-row { break-inside: avoid; } }
+
+/* v4.10: "คัดลอกรายชื่อให้ DD" on the staff tab */
+.dd-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+.dd-copy-btn { min-height: 44px; font-weight: 600; white-space: nowrap; }
+.dd-copy-hint { font-size: 0.8rem; color: #5d6577; }
+.swal2-popup textarea.dd-copy-out { width: 100%; height: 160px; min-height: 120px; max-height: 40vh; font-size: 0.85rem; white-space: pre; overflow: auto; tab-size: 4; }
+.dd-copy-note { font-size: 0.8rem; color: #5d6577; text-align: left; margin: 0 0 8px; }

@@ -17,7 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <link rel="stylesheet" href="admin.css?v=4.08">
+    <link rel="stylesheet" href="admin.css?v=4.10">
 </head>
 
 <body>
@@ -72,7 +72,7 @@
                         </li>
                     </ul>
                 </div>
-                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.08</span>
+                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.10</span>
                 <div class="dropdown">
                     <button class="btn btn-light rounded-pill border d-flex align-items-center gap-2 px-3"
                         data-bs-toggle="dropdown"><img id="adminProfilePic" src="https://via.placeholder.com/30"
@@ -595,6 +595,15 @@
                         <ul class="nav nav-tabs card-header-tabs" id="mainUsersTabs" role="tablist"></ul>
                     </div>
                     <div class="card-body">
+                        <!-- v4.10: the staff list for DD (the label app), copied by hand. Name and
+                             department only, of approved pharmacy staff who still work here. -->
+                        <div class="dd-copy">
+                            <button type="button" class="btn btn-outline-primary dd-copy-btn" id="ddCopyBtn"
+                                onclick="copyDdRoster()" aria-describedby="ddCopyHint">
+                                <i class="bi bi-clipboard" aria-hidden="true"></i> คัดลอกรายชื่อให้ DD
+                            </button>
+                            <span class="dd-copy-hint" id="ddCopyHint">เฉพาะชื่อและแผนก ของแผนกยาที่อนุมัติแล้วและยังทำงานอยู่</span>
+                        </div>
                         <div class="tab-content" id="mainUsersContent"></div>
                     </div>
                 </div>
@@ -1244,7 +1253,7 @@
         };
     </script>
 
-    <script type="module" src="admin.js?v=4.08"></script>
+    <script type="module" src="admin.js?v=4.10"></script>
 </body>
 
 </html>

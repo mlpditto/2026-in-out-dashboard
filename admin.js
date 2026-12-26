@@ -1,6 +1,7 @@
 import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
 import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.06';
 import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
+import { ddRosterPeople, ddRosterText } from './dd-roster.js?v=4.10';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -3235,6 +3236,39 @@ window.renderMainUserList = async () => {
         </div>`;
     }
     contentEl.innerHTML = contentHtml;
+};
+
+// v4.10: the staff list for DD (the label app). Plain text on the clipboard, one person a
+// line: name, then a tab and the department. dd-roster.js decides who is in it and picks the
+// two fields by name - nothing else of a staff record is read here. It reads the list the
+// staff tab already loaded: no database read and no write. The box shows exactly what was
+// copied, and is the way to copy by hand when the browser refuses the clipboard.
+window.copyDdRoster = async () => {
+    const users = Object.values(window.allUserData || {});
+    const today = new Date().toLocaleDateString('sv');
+    const text = ddRosterText(users, today);
+    const count = ddRosterPeople(users, today).length;
+    if (!count) {
+        Swal.fire({ icon: 'info', title: 'ไม่มีรายชื่อให้คัดลอก', text: 'ยังไม่มีพนักงานแผนกยาที่อนุมัติแล้วและยังทำงานอยู่' });
+        return;
+    }
+    let copied = false;
+    try {
+        if (navigator.clipboard) { await navigator.clipboard.writeText(text); copied = true; }
+    } catch (err) { console.error('DD list copy failed:', err.name); }
+    Swal.fire({
+        icon: copied ? 'success' : 'warning',
+        title: copied ? `คัดลอกแล้ว ${count} คน` : 'คัดลอกอัตโนมัติไม่ได้',
+        html: `<p class="dd-copy-note">${copied ? 'นำไปวางในแอป DD ได้เลย ข้อความที่คัดลอกมีเท่านี้:' : 'เลือกข้อความในกล่องแล้วคัดลอกเอง:'}</p>
+            <textarea id="ddCopyOut" class="form-control dd-copy-out" readonly aria-label="รายชื่อที่คัดลอกให้ DD"></textarea>
+            <p class="dd-copy-note mt-2 mb-0">มีเฉพาะชื่อและแผนก ไม่มีเบอร์ รหัสพนักงาน รูป เวลาเข้างาน หรือตารางเวร</p>`,
+        confirmButtonText: 'ปิด',
+        didOpen: () => {
+            const box = document.getElementById('ddCopyOut');
+            box.value = text;
+            if (!copied) { box.focus(); box.select(); }
+        }
+    });
 };
 
 window.loadAllUsers = async () => {

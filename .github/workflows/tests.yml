@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test test/extern-shift.test.mjs test/site-distance.test.mjs
+      - run: node --test test/extern-shift.test.mjs test/site-distance.test.mjs test/dd-roster.test.mjs
 
   firestore-rules:
     name: Firestore rules (emulator)
