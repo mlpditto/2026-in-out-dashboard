@@ -25,9 +25,15 @@ service cloud.firestore {
     }
 
     // The only user fields an employee may touch on their own document (LINE profile
-    // sync and the avatar they upload) - everything else stays admin-only.
+    // sync, the avatar they upload and their own phone number) - everything else stays
+    // admin-only.
     function selfEditableUserKeys() {
-      return ['pictureUrl', 'displayName', 'customPhotoURL', 'lastProfileUpdate', 'lastPhotoUploadAt'];
+      return ['pictureUrl', 'displayName', 'customPhotoURL', 'lastProfileUpdate', 'lastPhotoUploadAt', 'phone'];
+    }
+
+    // A Thai number, digits only: 0 and 8 or 9 more. phone.js holds the same pattern.
+    function validPhone(value) {
+      return value is string && value.matches('^0[0-9]{8,9}$');
     }
 
     // 1. GLOBAL ADMIN OVERRIDE
@@ -48,10 +54,14 @@ service cloud.firestore {
                     && request.resource.data.status == 'Pending'
                     && request.resource.data.lineUserId == userId;
 
-      // Profile picture sync / avatar upload only.
+      // Profile picture sync / avatar upload / own phone number only. The phone is checked
+      // only when it changes, so an old malformed one does not block a picture sync, and it
+      // cannot be deleted from here.
       allow update: if isSelf(userId)
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(selfEditableUserKeys());
+                         .hasOnly(selfEditableUserKeys())
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone'])
+                        || validPhone(request.resource.data.get('phone', null)));
 
       allow delete: if isAdmin();
     }

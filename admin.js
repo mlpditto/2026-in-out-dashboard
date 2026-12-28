@@ -3,6 +3,7 @@ import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepS
 import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
 import { ddRosterPeople, ddRosterText } from './dd-roster.js?v=4.10';
 import { indexSales, cashStatus, clockedOut, withoutSale, reportRows, sumRows, reportCsv, fmtBaht, FLAGS, HEAD, LOAD_FAILED } from './cafe-cash.js?v=4.11';
+import { callPhone, phoneGrace } from './phone.js?v=4.05';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDocsFromServer, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -1841,7 +1842,8 @@ window.submitEditAttendance = async () => {
         const edited = (window.currentData || []).find(x => x.id === id);
         await updateDoc(doc(db, "attendance", id), edited && edited.auto === true
             ? { timestamp: dt, auto: false, autoEditedAt: new Date() }
-            : { timestamp: dt });
+            // a time set by hand is the time to judge: the popup no longer counts
+            : { timestamp: dt, ...(edited?.phoneGraceMs && { phoneGraceMs: 0 }) });
         Toast.fire({ icon: 'success', title: 'แก้ไขเวลาเรียบร้อย' });
         editAttendanceModalObj.hide();
         loadData();
@@ -1874,10 +1876,13 @@ function getShiftStartMinutes(shiftDetail) {
     return Number(m[1]) * 60 + Number(m[2]);
 }
 
-function calcLateMinutes(ts, shiftDetail) {
+// v4.12: a clock-in held up by the phone popup carries phoneGraceMs. That time (3 minutes at
+// the most) is not lateness, here or on the employee page. The clock-in time itself is as saved.
+function calcLateMinutes(ts, shiftDetail, record) {
     const start = getShiftStartMinutes(shiftDetail);
     if (start === null || !ts) return 0;
-    const late = (ts.getHours() * 60 + ts.getMinutes()) - start;
+    const at = new Date(ts.getTime() - phoneGrace(record));
+    const late = (at.getHours() * 60 + at.getMinutes()) - start;
     return late > LATE_GRACE_MIN ? late : 0;
 }
 
@@ -1992,7 +1997,7 @@ window.loadData = async () => {
         // Late indicator - computed from this record's timestamp, not from stored fields
         const vTs = v.timestamp?.toDate ? v.timestamp.toDate() : new Date(v.timestamp.seconds * 1000);
         const lateMin = v.type === 'เข้างาน'
-            ? calcLateMinutes(vTs, shiftsByUserDate[`${v.userId}_${vTs.toLocaleDateString('sv')}`])
+            ? calcLateMinutes(vTs, shiftsByUserDate[`${v.userId}_${vTs.toLocaleDateString('sv')}`], v)
             : 0;
         let lateBadge = "";
         if (lateMin > 0) {
@@ -2104,7 +2109,7 @@ function renderAttSummary(currentStatusMap, shiftsByUserDate, dateStr) {
     (window.currentData || []).forEach(v => {
         if (v.type !== 'เข้างาน' || seenFirst.has(v.userId)) return;
         seenFirst.add(v.userId);
-        const lateMin = calcLateMinutes(tsOf(v), shiftsByUserDate[`${v.userId}_${dateStr}`]);
+        const lateMin = calcLateMinutes(tsOf(v), shiftsByUserDate[`${v.userId}_${dateStr}`], v);
         groups[lateMin > 0 ? 'late' : 'ontime'].add(v.userId);
     });
     Object.entries(currentStatusMap).forEach(([uid, st]) => groups[st === 'เข้างาน' ? 'in' : 'out'].add(uid));
@@ -2252,6 +2257,8 @@ function buildAttTodo(now = new Date()) {
     }));
 
     const c = window.pendingCounts || {};
+    // v4.12: no phone yet, but the number typed at registration sits in empId: call that one
+    [forgot, absent, offsite, noCash].flat().forEach(x => { x.phone = callPhone(attUserOf(x.uid)); });
     return { forgot, absent, offsite, noCash, cashFailed, leave: c.leave || 0, newUsers: c.newUsers || 0 };
 }
 
@@ -2421,7 +2428,7 @@ function renderAttDay() {
     const span = (from, to) => `left:${pct(from)};width:calc(${pct(to)} - ${pct(from)})`;
 
     const byUser = {};
-    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location }); });
+    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location, phoneGraceMs: v.phoneGraceMs }); });
     const forgotBy = {};
     if (isToday) (buildAttTodo(now)?.forgot || []).forEach(f => { forgotBy[f.uid] = f; });
     const uids = new Set([...Object.keys(byUser), ...Object.keys(forgotBy)]);
@@ -2461,7 +2468,7 @@ function renderAttDay() {
         const offIn = logs.find(l => l.type === 'เข้างาน' && placeCheck(l.loc, dept).state === 'out');
         const offOut = logs.find(l => l.type === 'ออกงาน' && placeCheck(l.loc, dept).state === 'out');
         const firstIn = logs.find(l => l.type === 'เข้างาน');
-        const late = firstIn ? calcLateMinutes(firstIn.ts, detail) : 0;
+        const late = firstIn ? calcLateMinutes(firstIn.ts, detail, firstIn) : 0;
         const overMin = shift && isToday ? nowMin - Math.round(shift.from * 60) : 0;
 
         const pills = [];
@@ -4459,7 +4466,7 @@ window.loadFairnessReport = async () => {
             let lateMins = 0;
             uLogs.forEach(l => {
                 if (l.type !== 'เข้างาน') return;
-                const mins = calcLateMinutes(l.ts, shiftsByUserDate[`${uid}_${l.ts.toLocaleDateString('sv')}`]);
+                const mins = calcLateMinutes(l.ts, shiftsByUserDate[`${uid}_${l.ts.toLocaleDateString('sv')}`], l);
                 if (mins > 0) { lateCount++; lateMins += mins; }
             });
 

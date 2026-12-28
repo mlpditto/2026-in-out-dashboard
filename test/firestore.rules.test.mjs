@@ -16,7 +16,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
     doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs,
-    query, where, serverTimestamp, Timestamp
+    query, where, serverTimestamp, deleteField, Timestamp
 } from 'firebase/firestore';
 
 const RULES_FILE = process.env.RULES_FILE || 'firestore.rules';
@@ -158,6 +158,46 @@ describe('users', () => {
         await assertFails(updateDoc(doc(employee(), 'users', UID), {
             pictureUrl: 'https://line/ok.jpg', dept: 'Management'
         }));
+    });
+
+    test('an employee can save their own phone number, 9 or 10 digits', async () => {
+        await assertSucceeds(updateDoc(doc(employee(), 'users', UID), { phone: '0800000001' }));
+        await assertSucceeds(updateDoc(doc(employee(), 'users', UID), { phone: '020000001' }));
+    });
+
+    test('an employee without a phone field can add one, and sync a picture before that', async () => {
+        const { phone, ...noPhone } = userDoc;
+        await seed((db) => setDoc(doc(db, 'users', 'U-nophone'), { ...noPhone, lineUserId: 'U-nophone' }));
+        const db = testEnv.authenticatedContext('U-nophone').firestore();
+        await assertSucceeds(updateDoc(doc(db, 'users', 'U-nophone'), { pictureUrl: 'https://line/n.jpg' }));
+        await assertFails(updateDoc(doc(db, 'users', 'U-nophone'), { phone: '0800' }));
+        await assertSucceeds(updateDoc(doc(db, 'users', 'U-nophone'), { phone: '0800000002' }));
+    });
+
+    test('an old malformed phone does not block a picture sync', async () => {
+        await seed((db) => setDoc(doc(db, 'users', 'U-oldphone'), { ...userDoc, lineUserId: 'U-oldphone', phone: '080-000' }));
+        const db = testEnv.authenticatedContext('U-oldphone').firestore();
+        await assertSucceeds(updateDoc(doc(db, 'users', 'U-oldphone'), { pictureUrl: 'https://line/o.jpg' }));
+        // and its owner can put it right, together with a picture
+        await assertSucceeds(updateDoc(doc(db, 'users', 'U-oldphone'), { phone: '0800000005', pictureUrl: 'https://line/o2.jpg' }));
+    });
+
+    test('a malformed phone is rejected, and so is removing it', async () => {
+        for (const phone of ['', '08000000', '08000000011', '1800000001', '080-000-0001', '+66800000001',
+            '080000000a', '0800000001\n', 800000001, null, ['0800000001'], deleteField()]) {
+            await assertFails(updateDoc(doc(employee(), 'users', UID), { phone }));
+        }
+    });
+
+    test('nobody else can change an employees phone', async () => {
+        await assertFails(updateDoc(doc(employee(), 'users', OTHER), { phone: '0800000003' }));
+        await assertFails(updateDoc(doc(anon(), 'users', UID), { phone: '0800000003' }));
+    });
+
+    test('a valid phone cannot carry status, dept, empId or name along', async () => {
+        for (const extra of [{ status: 'Inactive' }, { dept: 'Management' }, { empId: '999' }, { name: 'ชื่อใหม่' }, { dept: deleteField() }]) {
+            await assertFails(updateDoc(doc(employee(), 'users', UID), { phone: '0800000004', ...extra }));
+        }
     });
 
     test('a pending user cannot promote themselves to Approved', async () => {
