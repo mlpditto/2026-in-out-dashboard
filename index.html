@@ -1171,6 +1171,11 @@
 
         .k70-ask-ok { margin-top: 8px; color: #146c43; font-size: 0.88rem; font-weight: 700; }
 
+        .shift-task { background:#eef7f6; color:#174b48; border:1px solid #bfdfda; border-radius:12px; padding:10px 12px; margin:8px 0 0; overflow-wrap:anywhere; font-size:.91rem; }
+        .shift-task legend { float:none; font-size:1rem; font-weight:bold; margin:0; }
+        .shift-task small { font-weight:400; color:#526877; }
+        .shift-task label { padding:6px 0; cursor:pointer; }
+        .shift-task input[type=radio] { accent-color:#0f766e; }
         .k70-sum { border: 1px solid #e2e8f0; border-radius: 12px; padding: 4px 12px; }
 
         .k70-sum div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
@@ -1264,7 +1269,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.05</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.06</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1337,6 +1342,7 @@
 
                 <!-- K70: CAFE sales before clock-out (static markup so a reload of the
                      status does not wipe what was typed) -->
+                <div id="pendingTasks" hidden class="text-start mb-2 small"></div>
                 <div id="cafeSalesCard" class="cafe-sales hidden">
                     <div class="cafe-sales-head">
                         <span id="cafeSalesTitle"><i class="bi bi-cash-coin me-1"></i> ยอดขายก่อนออกงาน · CAFE</span>
@@ -1780,9 +1786,10 @@
         import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
             QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
             EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
+        import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
         import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
+        import { getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
         import { getAuth, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
@@ -2650,10 +2657,10 @@
             if (m) {
                 const schedTime = new Date(now);
                 schedTime.setHours(parseInt(m[1]), parseInt(m[2]), 0, 0);
+                info.schedTime = schedTime.getTime();
                 // Grace period: 5 minutes
                 if (now > new Date(schedTime.getTime() + 5 * 60000)) {
                     info.late = true;
-                    info.schedTime = schedTime.getTime();
                     info.start = m[0];
                     info.delayMin = Math.round((now - schedTime) / 60000);
                 }
@@ -2671,10 +2678,13 @@
 
         async function writeAttendance(type, pos, info, reason) {
             let isLate = false, delayMin = 0, lateReason = '';
-            if (type === 'เข้างาน' && info.late) {
+            const taskGraceMs = type === 'เข้างาน' ? taskGrace(info) : 0;
+            // The sheet may have opened on time and stayed open past the late threshold.
+            const delayMs = Date.now() - (info.graceMs || 0) - taskGraceMs - info.schedTime;
+            if (type === 'เข้างาน' && (info.late || (info.readingTasks && delayMs > 5 * 60000))) {
                 isLate = true;
-                delayMin = Math.round((Date.now() - (info.graceMs || 0) - info.schedTime) / 60000);
-                lateReason = String(reason || '').trim();
+                delayMin = Math.round(delayMs / 60000);
+                lateReason = typeof reason === 'string' ? reason.trim() : '';
             }
             const { lat, lng } = pos;
             return addDoc(collection(db, "attendance"), {
@@ -2684,6 +2694,7 @@
                 isLate: isLate,
                 lateReason: lateReason,
                 delayMin: delayMin,
+                ...(taskGraceMs > 0 && { taskGraceMs }),
                 // v4.05: the admin page takes this off the lateness too (phone.js)
                 ...(type === 'เข้างาน' && info.graceMs > 0 && { phoneGraceMs: info.graceMs })
             });
@@ -2765,6 +2776,51 @@
         // --- 🟢 CORE LOGIC: Record Time ---
         // A bottom sheet shows what is about to be saved; the save runs inside the sheet
         // (preConfirm) so it can say "กำลังบันทึก..." and a second tap cannot file twice.
+        function loadTasks() {
+            return optionalTaskIO(async () => {
+                const user = doc(db, 'users', currentUser.lineUserId);
+                const defs = (await getDocFromServer(user)).data()?.personalTasks;
+                if (!Object.values(defs || {}).some(t => t.active)) return [];
+                const cycles = collection(user, 'taskCycles');
+                const today = taskDay();
+                const snapshots = await Promise.all([
+                    getDocsFromServer(query(cycles, where('day', '>=', monday(today)))),
+                    getDocsFromServer(query(cycles, where('done', '==', false)))
+                ]);
+                return dueTasks(defs, snapshots.flatMap(s => s.docs.map(d => d.data())), today);
+            });
+        }
+
+        // Only manual punches write events. Auto checkout leaves the ack open.
+        // Never retry an attendance write because a separate task write failed.
+        function saveTasks(last, tasks) {
+            return optionalTaskIO(async () => {
+                const batch = writeBatch(db);
+                for (const {id, day, title, result = 'ack', reason = ''} of tasks) {
+                    const ref = doc(db, 'users', currentUser.lineUserId, 'taskCycles', id + '_' + day);
+                    batch.set(ref, {
+                        id, day, last, done: result === 'done', dates: arrayUnion(taskDay()),
+                        history: { [last]: { at: serverTimestamp(), result, reason, title } }
+                    }, {merge: true});
+                }
+                await batch.commit();
+                return true;
+            }, 6000);
+        }
+
+        let pendingRevision = 0;
+        async function renderPending(open) {
+            const revision = ++pendingRevision;
+            const box = document.getElementById('pendingTasks');
+            box.hidden = true;
+            if (!open) return;
+            const tasks = await loadTasks();
+            if (revision !== pendingRevision || !tasks?.length) return;
+            box.innerHTML = '<b>งานรอยืนยันตอนออกงาน</b>' + taskCards(tasks, false, escHtml);
+            box.hidden = false;
+        }
+
+
         window.recordTime = async (type) => {
             if (k70.busy) return;
             const isOut = type === 'ออกงาน';
@@ -2796,6 +2852,12 @@
                     info.graceMs = graceMs;
                 }
 
+                // Include the task lookup even on failure, but only deduct reading
+                // time when the confirmation actually includes an assignment.
+                const taskStart = Date.now();
+                const tasks = await loadTasks();
+                const loadedAt = Date.now();
+                let taskWarning = tasks === null ? 'โหลดงานไม่ได้ ลงเวลาได้ตามปกติ' : '';
                 const rows = [];
                 if (isOut) {
                     if (k70.inAt) rows.push(['เข้างาน', fmtHM(k70.inAt)]);
@@ -2807,6 +2869,8 @@
                     rows.push(['ออกงานได้ตั้งแต่', fmtHM(new Date(opened.getTime() + 3600e3))]);
                 }
                 let html = `<div class="k70-sum">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+                if (taskWarning) html += '<div class="small text-muted mt-2">' + taskWarning + '</div>';
+                if (tasks?.length) html += '<div class="mt-3 fw-bold">งานเฉพาะบุคคล</div>' + taskCards(tasks, isOut, escHtml);
                 if (sales) html += moneyBox(sales, 'ยอดรวม');
                 if (phoneAsk) html += phoneAsk.saved
                     ? '<div class="k70-ask-ok"><i class="bi bi-check-circle-fill me-1"></i> บันทึกเบอร์แล้ว</div>'
@@ -2824,12 +2888,29 @@
                         cancelButton: 'k70-sheet-btn k70-sheet-cancel'
                     },
                     showCancelButton: true,
-                    confirmButtonText: isOut ? '<i class="bi bi-box-arrow-right me-1"></i> ยืนยันออกงาน' : '<i class="bi bi-geo-alt-fill me-1"></i> ยืนยันเข้างาน',
+                    confirmButtonText: isOut ? '<i class="bi bi-box-arrow-right me-1"></i> ยืนยันออกงาน' : '<i class="bi bi-geo-alt-fill me-1"></i> ' + (tasks?.length ? 'รับทราบและเข้างาน' : 'ยืนยันเข้างาน'),
+                    didOpen: popup => {
+                        popup.addEventListener('change', e => {
+                            if (!e.target.name?.startsWith('outcome')) return;
+                            const reason = e.target.closest('fieldset').querySelector('[id^=why]');
+                            reason.hidden = e.target.value !== 'pending';
+                            if (!reason.hidden) reason.focus();
+                        });
+                    },
                     cancelButtonText: 'ยกเลิก',
                     allowOutsideClick: () => !k70.saving,
                     allowEscapeKey: () => !k70.saving,
                     preConfirm: async (value) => {
                         if (k70.saving) return false;
+                        let answers = tasks;
+                        if (isOut && tasks?.length) {
+                            try { answers = readResults(Swal.getPopup(), tasks); }
+                            catch (e) { Swal.showValidationMessage(e.message); return false; }
+                        }
+                        if (!isOut) {
+                            info.readingTasks = !!tasks?.length;
+                            info.taskGraceMs = taskGrace({ taskGraceMs: (info.readingTasks ? Date.now() : loadedAt) - taskStart });
+                        }
                         k70.saving = true;
                         setSheetSaving(true);
                         try {
@@ -2839,11 +2920,14 @@
                             k70.lastStamp = new Date();
                             k70.inUnseen = isOut ? null : saved.id;
                             if (cafe) markSalesOut();
+                            if (answers?.length && !await saveTasks(saved.id, answers)) {
+                                taskWarning = 'ลงเวลาแล้ว แต่ยังยืนยันการบันทึกงานไม่ได้ กรุณาแจ้งผู้ดูแล';
+                            }
                             return true;
                         } catch (e) {
                             console.error('record time failed', e);
                             setSheetSaving(false);
-                            Swal.showValidationMessage(e.message || 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง');
+                            Swal.showValidationMessage(escHtml(e.message || 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง'));
                             return false;
                         } finally {
                             k70.saving = false;
@@ -2882,8 +2966,8 @@
                 }
 
                 const task = isOut ? currentUser.taskClockOut : currentUser.taskClockIn;
-                let doneHtml = '';
-                if (task) doneHtml += `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mb-3 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> ${isOut ? 'งานที่ต้องทำก่อนกลับ:' : 'งานที่ต้องทำ:'}</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${task}</div></div>`;
+                let doneHtml = taskWarning ? '<div class="alert alert-warning">' + taskWarning + '</div>' : '';
+                if (task) doneHtml += `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mb-3 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> ${isOut ? 'งานที่ต้องทำก่อนกลับ:' : 'งานที่ต้องทำ:'}</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${escHtml(task)}</div></div>`;
                 doneHtml += `<div class="text-muted small">${isOut ? 'เวลาออกงาน' : 'เวลาเข้างาน'}</div><div class="k70-done-time">${fmtHM(at)}</div>`;
                 if (isOut) {
                     if (totalMs) doneHtml += `<div class="text-muted small">รวมวันนี้ ${fmtDur(totalMs)}</div>`;
@@ -2893,7 +2977,7 @@
                     doneHtml += `<div class="text-muted small">ออกงานได้ตั้งแต่ ${fmtHM(new Date(at.getTime() + 3600e3))}</div>`;
                 }
                 if (msgWarn) doneHtml += `<div class="alert alert-warning small text-start mt-3 mb-0">${msgWarn}</div>`;
-                const stay = !!(task || msgWarn); // something to read: do not close by itself
+                const stay = !!(task || msgWarn || taskWarning); // something to read: do not close by itself
                 Swal.fire({
                     icon: 'success',
                     title: isOut ? 'ออกงานเรียบร้อย' : 'เข้างานเรียบร้อย',
@@ -2954,6 +3038,7 @@
             if (snap.docs.some(d => d.id === k70.inUnseen)) k70.inUnseen = null;
             k70.todayDoneMs = today.doneMs;
             k70.inAt = today.openIn;
+            renderPending(today.openIn);
 
             if (!hasSchedule) {
                 // BLOCK CLOCKING IF NO SHIFT TO WORK TODAY
