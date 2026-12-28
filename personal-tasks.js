@@ -1,3 +1,10 @@
+// Bound both new punches and older values read by the admin timeline.
+export const TASK_GRACE_MS = 60_000;
+export function taskGrace(record) {
+    const ms = record?.taskGraceMs;
+    return Number.isFinite(ms) && ms > 0 ? Math.min(ms, TASK_GRACE_MS) : 0;
+}
+
 // A day number is a calendar date in Bangkok, independent of the device timezone.
 export const thaiDay = (ms = Date.now()) => Math.floor((ms + 7 * 3600000) / 86400000);
 export const weekday = day => (day + 3) % 7; // Monday = 0
@@ -45,11 +52,11 @@ export function readResults(root, tasks) {
 
 export function taskCards(tasks, isOut, escape) {
     return tasks.map(({title, detail, day}, i) => `
-        <fieldset class="shift-task"><legend>${escape(title)} <small>· ${dayLabel(day)}</small></legend>
+        <div class="shift-task"><fieldset class="border-0 p-0 m-0"><legend>${escape(title)} <small>· ${dayLabel(day)}</small></legend>
         ${detail ? '<div>' + escape(detail) + '</div>' : ''}
         ${isOut ? `<div class="d-flex flex-wrap gap-3 mt-1">
             <label><input type="radio" name="outcome${i}" value="done"> เรียบร้อยแล้ว</label>
             <label><input type="radio" name="outcome${i}" value="pending"> ยังไม่เสร็จ</label>
         </div><input hidden id="why${i}" class="form-control mt-2" maxlength="160" placeholder="เหตุผลสั้น ๆ" aria-label="เหตุผลที่ยังไม่เสร็จ">` : ''}
-        </fieldset>`).join('');
+        </fieldset></div>`).join('');
 }

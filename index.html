@@ -1786,7 +1786,7 @@
         import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
             QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
             EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
-        import { thaiDay as taskDay, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06';
+        import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
         import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
@@ -2657,10 +2657,10 @@
             if (m) {
                 const schedTime = new Date(now);
                 schedTime.setHours(parseInt(m[1]), parseInt(m[2]), 0, 0);
+                info.schedTime = schedTime.getTime();
                 // Grace period: 5 minutes
                 if (now > new Date(schedTime.getTime() + 5 * 60000)) {
                     info.late = true;
-                    info.schedTime = schedTime.getTime();
                     info.start = m[0];
                     info.delayMin = Math.round((now - schedTime) / 60000);
                 }
@@ -2678,10 +2678,13 @@
 
         async function writeAttendance(type, pos, info, reason) {
             let isLate = false, delayMin = 0, lateReason = '';
-            if (type === 'เข้างาน' && info.late) {
+            const taskGraceMs = type === 'เข้างาน' ? taskGrace(info) : 0;
+            // The sheet may have opened on time and stayed open past the late threshold.
+            const delayMs = Date.now() - (info.graceMs || 0) - taskGraceMs - info.schedTime;
+            if (type === 'เข้างาน' && (info.late || (info.readingTasks && delayMs > 5 * 60000))) {
                 isLate = true;
-                delayMin = Math.round((Date.now() - (info.graceMs || 0) - (info.taskGraceMs || 0) - info.schedTime) / 60000);
-                lateReason = String(reason || '').trim();
+                delayMin = Math.round(delayMs / 60000);
+                lateReason = typeof reason === 'string' ? reason.trim() : '';
             }
             const { lat, lng } = pos;
             return addDoc(collection(db, "attendance"), {
@@ -2691,7 +2694,7 @@
                 isLate: isLate,
                 lateReason: lateReason,
                 delayMin: delayMin,
-                ...(info.taskGraceMs > 0 && {taskGraceMs: info.taskGraceMs}),
+                ...(taskGraceMs > 0 && { taskGraceMs }),
                 // v4.05: the admin page takes this off the lateness too (phone.js)
                 ...(type === 'เข้างาน' && info.graceMs > 0 && { phoneGraceMs: info.graceMs })
             });
@@ -2802,7 +2805,7 @@
                 }
                 await batch.commit();
                 return true;
-            });
+            }, 6000);
         }
 
         let pendingRevision = 0;
@@ -2904,7 +2907,10 @@
                             try { answers = readResults(Swal.getPopup(), tasks); }
                             catch (e) { Swal.showValidationMessage(e.message); return false; }
                         }
-                        if (!isOut) info.taskGraceMs = Math.max(0, (tasks?.length ? Date.now() : loadedAt) - taskStart);
+                        if (!isOut) {
+                            info.readingTasks = !!tasks?.length;
+                            info.taskGraceMs = taskGrace({ taskGraceMs: (info.readingTasks ? Date.now() : loadedAt) - taskStart });
+                        }
                         k70.saving = true;
                         setSheetSaving(true);
                         try {

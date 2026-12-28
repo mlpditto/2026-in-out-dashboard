@@ -3,7 +3,7 @@ import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepS
 import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
 import { ddRosterPeople, ddRosterText } from './dd-roster.js?v=4.10';
 import { indexSales, cashStatus, clockedOut, withoutSale, reportRows, sumRows, reportCsv, fmtBaht, FLAGS, HEAD, LOAD_FAILED } from './cafe-cash.js?v=4.11';
-import { thaiDay, dayLabel } from './personal-tasks.js?v=4.06';
+import { thaiDay, dayLabel, taskGrace } from './personal-tasks.js?v=4.06.1';
 import { callPhone, phoneGrace } from './phone.js?v=4.05';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -1883,7 +1883,7 @@ function calcLateMinutes(ts, shiftDetail, record) {
     const start = getShiftStartMinutes(shiftDetail);
     if (start === null || !ts) return 0;
     // minutes of the day, so taking the popup off a 00:01 clock-in cannot land on 23:59
-    const at = ts.getHours() * 60 + ts.getMinutes() + ts.getSeconds() / 60 - (phoneGrace(record) + Math.max(0, Number(record?.taskGraceMs) || 0)) / 60000;
+    const at = ts.getHours() * 60 + ts.getMinutes() + ts.getSeconds() / 60 - (phoneGrace(record) + taskGrace(record)) / 60000;
     const late = Math.floor(at + 1e-6) - start;
     return late > LATE_GRACE_MIN ? late : 0;
 }
@@ -3524,8 +3524,8 @@ function appendTask(id, task) {
     row.className = 'task-edit';
     row.dataset.key = id;
     row.innerHTML = `
-        <label class="form-check form-switch mb-2">
-            <input type="checkbox" class="form-check-input active-task" ${task.active ? 'checked' : ''}> เปิดใช้งาน
+        <label class="form-check form-switch d-flex align-items-center gap-2 ps-0 mb-2">
+            <input type="checkbox" class="form-check-input active-task float-none m-0" ${task.active ? 'checked' : ''}><span>เปิดใช้งาน</span>
         </label>
         <input class="form-control task-title" maxlength="80" placeholder="ชื่องาน" aria-label="ชื่องาน" value="${esc(task.title)}">
         <input class="form-control mt-2 task-detail" maxlength="200" placeholder="รายละเอียด (ไม่บังคับ)" aria-label="รายละเอียด" value="${esc(task.detail)}">
