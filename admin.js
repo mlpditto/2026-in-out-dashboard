@@ -1881,8 +1881,9 @@ function getShiftStartMinutes(shiftDetail) {
 function calcLateMinutes(ts, shiftDetail, record) {
     const start = getShiftStartMinutes(shiftDetail);
     if (start === null || !ts) return 0;
-    const at = new Date(ts.getTime() - phoneGrace(record));
-    const late = (at.getHours() * 60 + at.getMinutes()) - start;
+    // minutes of the day, so taking the popup off a 00:01 clock-in cannot land on 23:59
+    const at = ts.getHours() * 60 + ts.getMinutes() + ts.getSeconds() / 60 - phoneGrace(record) / 60000;
+    const late = Math.floor(at + 1e-6) - start;
     return late > LATE_GRACE_MIN ? late : 0;
 }
 

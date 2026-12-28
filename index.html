@@ -2217,7 +2217,7 @@
         // same rule colors.js uses to paint the CAFE department
         const isCafeUser = () => /CAFE|คาเฟ่/i.test((currentUser && currentUser.dept) || '');
         const K70_OUT_LABEL = '<i class="bi bi-box-arrow-right me-1"></i> ออกงาน (Clock Out)';
-        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null, phoneDraft: '', inUnseen: false };
+        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null, phoneDraft: '', inUnseen: null };
         const PHONE_HINT = 'กรอกเบอร์ไทยขึ้นต้นด้วย 0 จำนวน 9 ถึง 10 หลัก';
         const PHONE_SAVE_MS = 6000;          // longer than this and clock-in goes on without it
 
@@ -2677,7 +2677,7 @@
                 lateReason = String(reason || '').trim();
             }
             const { lat, lng } = pos;
-            await addDoc(collection(db, "attendance"), {
+            return addDoc(collection(db, "attendance"), {
                 userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
                 type: type, timestamp: serverTimestamp(),
                 location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`, userAgent: navigator.userAgent,
@@ -2835,9 +2835,9 @@
                         try {
                             const pos = await getPosition();
                             if (cafe) await writeCafeSales(sales);
-                            await writeAttendance(type, pos, info, value);
+                            const saved = await writeAttendance(type, pos, info, value);
                             k70.lastStamp = new Date();
-                            k70.inUnseen = !isOut;
+                            k70.inUnseen = isOut ? null : saved.id;
                             if (cafe) markSalesOut();
                             return true;
                         } catch (e) {
@@ -2951,7 +2951,7 @@
             pruneSalesLog();
             k70Reset();
             const today = summarizeToday(logs);
-            if (today.openIn) k70.inUnseen = false;
+            if (snap.docs.some(d => d.id === k70.inUnseen)) k70.inUnseen = null;
             k70.todayDoneMs = today.doneMs;
             k70.inAt = today.openIn;
 

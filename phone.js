@@ -22,10 +22,10 @@ export const needsPhone = (user) => !cleanPhone(user?.phone);
 export const suggestPhone = (user) => cleanPhone(user?.empId);
 
 // The number behind the admin's call button. Reads only, nothing is written back. A phone
-// that is not a number ("-") gives way to the empId, else it is used as it is.
+// that is not one single number ("-", two numbers) gives way to the empId, and to "" without one.
 export const callPhone = (user) => {
-    const phone = String(user?.phone ?? '').trim();
-    return cleanPhone(phone) || (/^\+[\d\s-]{9,}$/.test(phone) ? phone : suggestPhone(user) || phone);
+    const abroad = typeof user?.phone === 'string' ? user.phone.replace(/[\s-]/g, '') : '';
+    return cleanPhone(user?.phone) || (/^\+\d{9,15}$/.test(abroad) ? abroad : suggestPhone(user));
 };
 
 // Time the popup held up a clock-in, kept on the attendance record as phoneGraceMs. It is not

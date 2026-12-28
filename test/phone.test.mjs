@@ -37,6 +37,8 @@ test('the call button prefers phone and falls back to empId', () => {
     assert.equal(callPhone({ phone: '+66800000001', empId: '0800000002' }), '+66800000001');
     assert.equal(callPhone({ phone: ' ', empId: '0800000002' }), '0800000002');
     assert.equal(callPhone({ phone: '0800000001 0800000003', empId: '0800000002' }), '0800000002');
+    assert.equal(callPhone({ phone: '0800000001 0800000003', empId: 'EMP-001' }), '');
+    assert.equal(callPhone({ phone: ['0800000001'], empId: 'EMP-001' }), '');
     assert.equal(callPhone({ phone: '-', empId: '0800000002' }), '0800000002');
     assert.equal(callPhone({ empId: 'EMP-001' }), '');
     assert.equal(callPhone(undefined), '');
