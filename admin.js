@@ -1914,6 +1914,7 @@ window.loadData = async () => {
     const run = ++loadRunNo;   // v4.11: a slower, older load must not overwrite the day picked after it
     // Refresh user profiles to get latest names/pictures before rendering attendance
     await cacheUserProfiles();
+    if (run !== loadRunNo) return;
 
     const d = document.getElementById('filterDate').value;
     const s = new Date(d); s.setHours(0, 0, 0, 0); const e = new Date(d); e.setHours(23, 59, 59, 999);
@@ -3736,7 +3737,7 @@ window.loadCafeCash = async () => {
     // the roles keep it a table for screen readers when the phone layout turns rows into cards
     const td = (i, html, cls = '') => `<td role="cell" data-l="${HEAD[i]}" class="${cls}">${html}</td>`;
     const notes = (r) => r.flags.map(f => `<span class="cash-flag cash-flag-${f}">${FLAGS[f]}</span>`).join('') + (r.note ? `<span class="cash-note">${esc(r.note)}</span>` : '');
-    box.innerHTML = `${failed ? `<div class="cash-msg bad" role="status">โหลด${failed}ไม่ได้ ยอดเงินยังครบ</div>` : ''}
+    box.innerHTML = `${failed ? `<div class="cash-msg bad" role="status">โหลด${failed}ไม่ได้ (ยอดเงินโหลดได้)</div>` : ''}
         ${repeated ? `<div class="cash-msg warn">มี ${repeated} รายการที่ส่งซ้ำในวันเดียวกัน ยอดรวมนับทุกรายการ</div>` : ''}
         ${sum.incomplete ? `<div class="cash-msg bad">มี ${sum.incomplete} รายการที่ไม่มีตัวเลขบางช่อง (–) ยอดรวมจึงยังไม่ครบ</div>` : ''}
         <table role="table" class="table align-middle mb-0 cash-table">
