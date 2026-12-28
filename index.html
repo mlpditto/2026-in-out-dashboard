@@ -1159,6 +1159,18 @@
 
         .k70-sheet .k70-sheet-btn:disabled { opacity: 0.75; }
 
+        .k70-ask.swal2-popup { width: calc(100% - 24px) !important; max-width: 440px; border-radius: 22px !important; }
+
+        .k70-ask.swal2-popup::before { display: none; }
+
+        .k70-ask .swal2-input-label { margin: 14px 0 6px; justify-content: flex-start; font-weight: 700; font-size: 0.92rem; color: #0f172a; }
+
+        .k70-ask .swal2-input { width: 100%; height: 54px; margin: 0; border-radius: 12px; font-size: 1.3rem; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+
+        .k70-ask-note { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #fff7e6; color: #7a4b00; font-size: 0.85rem; }
+
+        .k70-ask-ok { margin-top: 8px; color: #146c43; font-size: 0.88rem; font-weight: 700; }
+
         .k70-sum { border: 1px solid #e2e8f0; border-radius: 12px; padding: 4px 12px; }
 
         .k70-sum div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
@@ -1198,8 +1210,8 @@
 
             <form onsubmit="handleRegister(event)" style="text-align: left;">
                 <label class="small text-muted fw-bold ms-1">เบอร์โทรศัพท์</label>
-                <input type="tel" id="userPhone" class="form-control" placeholder="08xxxxxxxx" pattern="[0-9]{9,10}"
-                    required>
+                <input type="tel" id="userPhone" class="form-control" placeholder="08xxxxxxxx" autocomplete="tel"
+                    pattern="[\s\-]*0([\s\-]*[0-9]){8,9}[\s\-]*" title="เบอร์ไทยขึ้นต้นด้วย 0 จำนวน 9 ถึง 10 หลัก" required>
 
                 <label class="small text-muted fw-bold ms-1">ชื่อ-นามสกุล (ภาษาไทย)</label>
                 <input type="text" id="fullName" class="form-control" placeholder="ไม่ต้องระบุคำนำหน้า (นาย/นาง/นางสาว)"
@@ -1252,7 +1264,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.04</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.05</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1768,6 +1780,7 @@
         import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
             QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
             EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
+        import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -2141,7 +2154,13 @@
         window.handleRegister = async (event) => {
             event.preventDefault();
 
-            const empId = document.getElementById('userPhone').value;
+            // v4.05: the number goes to phone as well. empId keeps it too, other pages read it there
+            const phone = cleanPhone(document.getElementById('userPhone').value);
+            if (!phone) {
+                Swal.fire('ผิดพลาด', PHONE_HINT, 'error');
+                return;
+            }
+            const empId = phone;
             const fullName = document.getElementById('fullName').value;
             const department = document.getElementById('department').value;
 
@@ -2169,6 +2188,7 @@
                     pictureUrl: currentUser.pictureUrl || "",
                     displayName: currentUser.displayName || "",
                     empId: empId,
+                    phone: phone,
                     name: fullName,
                     dept: department,
                     status: 'Pending',
@@ -2197,7 +2217,9 @@
         // same rule colors.js uses to paint the CAFE department
         const isCafeUser = () => /CAFE|คาเฟ่/i.test((currentUser && currentUser.dept) || '');
         const K70_OUT_LABEL = '<i class="bi bi-box-arrow-right me-1"></i> ออกงาน (Clock Out)';
-        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null };
+        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null, phoneDraft: '', inUnseen: null };
+        const PHONE_HINT = 'กรอกเบอร์ไทยขึ้นต้นด้วย 0 จำนวน 9 ถึง 10 หลัก';
+        const PHONE_SAVE_MS = 6000;          // longer than this and clock-in goes on without it
 
         // ---- CAFE sales (cash + transfer) entered before clock-out ----
         function parseBaht(raw) {
@@ -2651,17 +2673,19 @@
             let isLate = false, delayMin = 0, lateReason = '';
             if (type === 'เข้างาน' && info.late) {
                 isLate = true;
-                delayMin = Math.round((Date.now() - info.schedTime) / 60000);
+                delayMin = Math.round((Date.now() - (info.graceMs || 0) - info.schedTime) / 60000);
                 lateReason = String(reason || '').trim();
             }
             const { lat, lng } = pos;
-            await addDoc(collection(db, "attendance"), {
+            return addDoc(collection(db, "attendance"), {
                 userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
                 type: type, timestamp: serverTimestamp(),
                 location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`, userAgent: navigator.userAgent,
                 isLate: isLate,
                 lateReason: lateReason,
-                delayMin: delayMin
+                delayMin: delayMin,
+                // v4.05: the admin page takes this off the lateness too (phone.js)
+                ...(type === 'เข้างาน' && info.graceMs > 0 && { phoneGraceMs: info.graceMs })
             });
         }
 
@@ -2679,12 +2703,74 @@
             ok.setAttribute('aria-busy', on ? 'true' : 'false');
         }
 
+        // ---- v4.05: ask for a missing phone number before clock-in ----
+        // Offline, updateDoc never settles, so the wait has an end. A save that lands later still counts.
+        async function savePhone(phone) {
+            const user = currentUser;
+            const save = updateDoc(doc(db, 'users', user.lineUserId), { phone }).then(() => { user.phone = phone; return true; });
+            save.catch(() => {});
+            let timer;
+            const tooSlow = new Promise(resolve => { timer = setTimeout(() => resolve(false), PHONE_SAVE_MS); });
+            try {
+                return await Promise.race([save, tooSlow]);
+            } catch (e) {
+                console.error('phone not saved', e?.code || e);
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        // -> null when the person cancels, else { saved }. A number is needed to go on, but a
+        // failed save is our problem: they clock in anyway and are asked again next time.
+        async function askPhone() {
+            const suggested = k70.phoneDraft || suggestPhone(currentUser);
+            const res = await Swal.fire({
+                title: 'ขอเบอร์โทรก่อนเข้างาน',
+                html: `<div>ใช้ให้ร้านติดต่อคุณเรื่องงาน กรอกครั้งเดียว ครั้งต่อไปไม่ถามอีก</div>${suggested
+                    ? '<div class="k70-ask-note">เบอร์นี้มาจากที่คุณเคยกรอก ตรวจให้ถูกก่อน ถ้าเปลี่ยนเบอร์แล้วแก้ได้เลย</div>' : ''}`,
+                input: 'tel',
+                inputLabel: 'เบอร์โทรศัพท์',
+                inputPlaceholder: '08x-xxx-xxxx',
+                inputValue: suggested,
+                inputAttributes: { autocomplete: 'tel', maxlength: '20' },
+                inputAutoFocus: !suggested,
+                inputValidator: (v) => { if (!cleanPhone(v)) return PHONE_HINT; },
+                buttonsStyling: false,
+                customClass: {
+                    popup: 'k70-sheet k70-ask',
+                    confirmButton: 'k70-sheet-btn k70-sheet-confirm is-in',
+                    cancelButton: 'k70-sheet-btn k70-sheet-cancel'
+                },
+                showCancelButton: true,
+                confirmButtonText: suggested ? 'ยืนยันเบอร์นี้ แล้วไปต่อ' : 'บันทึกเบอร์ แล้วไปต่อ',
+                cancelButtonText: 'ยกเลิก',
+                allowOutsideClick: false,
+                allowEscapeKey: () => !k70.saving,
+                preConfirm: async (v) => {
+                    if (k70.saving) return false;
+                    k70.saving = true;
+                    setSheetSaving(true);
+                    try {
+                        k70.phoneDraft = cleanPhone(v);
+                        return { saved: await savePhone(k70.phoneDraft) };
+                    } finally {
+                        k70.saving = false;
+                    }
+                }
+            });
+            return res.isConfirmed ? res.value : null;
+        }
+
         // --- 🟢 CORE LOGIC: Record Time ---
         // A bottom sheet shows what is about to be saved; the save runs inside the sheet
         // (preConfirm) so it can say "กำลังบันทึก..." and a second tap cannot file twice.
         window.recordTime = async (type) => {
             if (k70.busy) return;
             const isOut = type === 'ออกงาน';
+            // Clocked in a moment ago and the page has not read it back yet, so the old button is
+            // still there: a second press reads again instead of filing a second row
+            if (!isOut && k70.inUnseen) { loadHistory(); return; }
             const cafe = isOut && isCafeUser();
             const sales = cafe ? readCafeSales(true) : null;
             if (cafe && !sales) {
@@ -2694,10 +2780,20 @@
             }
             k70.busy = true;
             try {
+                // The stamp stays the server's time of the save. Time spent in the phone popup
+                // must not make anyone late, so lateness is judged as if it had not been there.
+                let phoneAsk = null, graceMs = 0;
+                if (!isOut && needsPhone(currentUser)) {
+                    const pressed = Date.now();
+                    phoneAsk = await askPhone();
+                    if (!phoneAsk) return;
+                    graceMs = Math.min(Date.now() - pressed, PHONE_GRACE_MS);
+                }
                 const opened = new Date();
                 let info = { shiftText: '', late: false };
                 if (!isOut) {
-                    try { info = await getShiftInfo(opened); } catch (e) { console.error('shift lookup failed', e); }
+                    try { info = await getShiftInfo(new Date(opened.getTime() - graceMs)); } catch (e) { console.error('shift lookup failed', e); }
+                    info.graceMs = graceMs;
                 }
 
                 const rows = [];
@@ -2712,6 +2808,9 @@
                 }
                 let html = `<div class="k70-sum">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
                 if (sales) html += moneyBox(sales, 'ยอดรวม');
+                if (phoneAsk) html += phoneAsk.saved
+                    ? '<div class="k70-ask-ok"><i class="bi bi-check-circle-fill me-1"></i> บันทึกเบอร์แล้ว</div>'
+                    : '<div class="k70-ask-note">ยังบันทึกเบอร์ไม่ได้ เข้างานต่อได้เลย ครั้งหน้าระบบจะถามใหม่</div>';
                 if (info.late) html += `<div class="text-danger fw-bold small mt-2"><i class="bi bi-exclamation-triangle-fill me-1"></i> มาสายกว่ากำหนด ${info.delayMin} นาที (เวรเริ่ม ${info.start} น.)</div>`;
 
                 const params = {
@@ -2736,8 +2835,9 @@
                         try {
                             const pos = await getPosition();
                             if (cafe) await writeCafeSales(sales);
-                            await writeAttendance(type, pos, info, value);
+                            const saved = await writeAttendance(type, pos, info, value);
                             k70.lastStamp = new Date();
+                            k70.inUnseen = isOut ? null : saved.id;
                             if (cafe) markSalesOut();
                             return true;
                         } catch (e) {
@@ -2851,6 +2951,7 @@
             pruneSalesLog();
             k70Reset();
             const today = summarizeToday(logs);
+            if (snap.docs.some(d => d.id === k70.inUnseen)) k70.inUnseen = null;
             k70.todayDoneMs = today.doneMs;
             k70.inAt = today.openIn;
 
