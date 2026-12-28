@@ -16,7 +16,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
     doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs,
-    query, where, serverTimestamp, deleteField, Timestamp
+    query, where, serverTimestamp, deleteField, Timestamp, arrayUnion, writeBatch
 } from 'firebase/firestore';
 
 const RULES_FILE = process.env.RULES_FILE || 'firestore.rules';
@@ -409,4 +409,62 @@ describe('admins', () => {
 test('the deployed rules file is the one under test', () => {
     const rules = readFileSync(RULES_FILE, 'utf8');
     assert.ok(rules.includes('function isSelf('), 'expected the isSelf() helper that scopes reads to their owner');
+});
+
+describe('personal shift tasks', () => {
+    test('employees cannot assign, even on registration', async () => {
+        const db = testEnv.authenticatedContext('new-task-user').firestore();
+        await assertFails(setDoc(doc(db, 'users/new-task-user'), {
+            lineUserId:'new-task-user', status:'Pending', personalTasks:{ fake:{} }
+        }));
+        await assertFails(updateDoc(doc(employee(), 'users', UID), {personalTasks:{}}));
+    });
+
+    test('only append own real punches, validate outcome, lock completed cycle', async () => {
+        const db = employee();
+        const day = Math.floor((Date.now() + 25200000) / 86400000);
+        const task = { title:'งานตัวอย่าง', active:true, days:[(day + 3) % 7], start:day };
+        await assertSucceeds(updateDoc(doc(admin(), 'users', UID), {personalTasks:{demo:task}}));
+        const path = 'users/' + UID + '/taskCycles/demo_' + day;
+        const ref = doc(db, path);
+        const punch = async (type, extra = {}) => {
+            const a = doc(collection(db, 'attendance'));
+            await setDoc(a, {userId:UID, type, timestamp:serverTimestamp(), ...extra});
+            return a.id;
+        };
+        const enter = await punch('เข้างาน');
+        const exit = await punch('ออกงาน');
+        const event = (last, result, reason = '', extra = {}) => ({
+            id:'demo', day, dates:[day], last, done:result === 'done',
+            history:{[last]:{at:serverTimestamp(), title:task.title, result, reason, ...extra}}
+        });
+        const ack = event(enter,'ack');
+        await assertFails(setDoc(doc(colleague(), path), ack));
+        await assertFails(setDoc(ref, event(enter,'done')));
+        await assertFails(setDoc(ref, event(enter,'ack','',{title:'ปลอม'})));
+        await assertFails(setDoc(ref, event(enter,'ack','',{at:Timestamp.fromMillis(1)})));
+        await assertFails(setDoc(ref, {...ack, id:'other'}));
+        const batch = writeBatch(db);
+        batch.set(ref, {...ack, dates:arrayUnion(day)}, {merge:true});
+        await assertSucceeds(batch.commit());
+        for (const extra of [{auto:true, autoTrigger:'cutoff'}, {auto:true, autoTrigger:'next-open'},
+            {userAgent:'Evaluate-System (Auto 23:00)'}, {timestamp:Timestamp.fromMillis(Date.now()-86400000)}]) {
+            const auto = await punch('ออกงาน', extra);
+            await assertFails(setDoc(ref,event(auto,'done'),{merge:true}));
+        }
+        await assertSucceeds(getDoc(ref));
+        await assertFails(getDoc(doc(colleague(),path)));
+        await assertFails(getDoc(doc(anon(),path)));
+        await assertSucceeds(getDoc(doc(admin(),path)));
+        await assertFails(setDoc(ref, ack,{merge:true}));
+        await assertFails(setDoc(ref,event(exit,'pending','  '),{merge:true}));
+        await assertFails(setDoc(ref,event(exit,'done')));
+        await assertSucceeds(setDoc(ref,{...event(exit,'pending','รอตรวจ'),dates:arrayUnion(day)},{merge:true}));
+        await assertSucceeds(getDocs(query(collection(db,'users',UID,'taskCycles'),where('done','==',false))));
+        await assertFails(getDocs(collection(colleague(),'users',UID,'taskCycles')));
+        const next = await punch('ออกงาน');
+        await assertSucceeds(setDoc(ref,event(next,'done'),{merge:true}));
+        await assertFails(setDoc(ref,event(await punch('ออกงาน'),'pending','แก้'),{merge:true}));
+        await assertFails(deleteDoc(ref));
+    });
 });

@@ -17,7 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <link rel="stylesheet" href="admin.css?v=4.12">
+    <link rel="stylesheet" href="admin.css?v=4.13">
 </head>
 
 <body>
@@ -72,7 +72,7 @@
                         </li>
                     </ul>
                 </div>
-                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.12</span>
+                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.13</span>
                 <div class="dropdown">
                     <button class="btn btn-light rounded-pill border d-flex align-items-center gap-2 px-3"
                         data-bs-toggle="dropdown"><img id="adminProfilePic" src="https://via.placeholder.com/30"
@@ -941,6 +941,10 @@
                             aria-label="ข้อความตอนออกงาน" autocomplete="off">
                     </label>
 
+                    <div class="es-sec">งานเฉพาะบุคคล</div>
+                    <div class="small text-muted">เลือกวันเตือน · ยืนยันผลตอนออกงาน งานค้างจะเตือนซ้ำจนกว่าจะเสร็จหรือปิดงาน</div>
+                    <div id="taskEditor"></div>
+                    <button type="button" id="newTask" class="btn btn-sm btn-outline-primary mt-2">+ เพิ่มงาน</button>
                     <div class="es-sec">สิทธิ์</div>
                     <label class="es-line es-row" for="editEnableCash">
                         <span class="es-ic es-ye" aria-hidden="true"><i class="bi bi-cash-stack"></i></span>
@@ -1268,7 +1272,7 @@
         };
     </script>
 
-    <script type="module" src="admin.js?v=4.12"></script>
+    <script type="module" src="admin.js?v=4.13"></script>
 </body>
 
 </html>

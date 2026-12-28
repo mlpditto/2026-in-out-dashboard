@@ -3,6 +3,7 @@ import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepS
 import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
 import { ddRosterPeople, ddRosterText } from './dd-roster.js?v=4.10';
 import { indexSales, cashStatus, clockedOut, withoutSale, reportRows, sumRows, reportCsv, fmtBaht, FLAGS, HEAD, LOAD_FAILED } from './cafe-cash.js?v=4.11';
+import { thaiDay, dayLabel } from './personal-tasks.js?v=4.06';
 import { callPhone, phoneGrace } from './phone.js?v=4.05';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -1843,7 +1844,7 @@ window.submitEditAttendance = async () => {
         await updateDoc(doc(db, "attendance", id), edited && edited.auto === true
             ? { timestamp: dt, auto: false, autoEditedAt: new Date() }
             // a time set by hand is the time to judge: the popup no longer counts
-            : { timestamp: dt, ...(edited?.phoneGraceMs && { phoneGraceMs: 0 }) });
+            : { timestamp: dt, ...(edited?.taskGraceMs && { taskGraceMs: 0 }), ...(edited?.phoneGraceMs && { phoneGraceMs: 0 }) });
         Toast.fire({ icon: 'success', title: 'แก้ไขเวลาเรียบร้อย' });
         editAttendanceModalObj.hide();
         loadData();
@@ -1882,7 +1883,7 @@ function calcLateMinutes(ts, shiftDetail, record) {
     const start = getShiftStartMinutes(shiftDetail);
     if (start === null || !ts) return 0;
     // minutes of the day, so taking the popup off a 00:01 clock-in cannot land on 23:59
-    const at = ts.getHours() * 60 + ts.getMinutes() + ts.getSeconds() / 60 - phoneGrace(record) / 60000;
+    const at = ts.getHours() * 60 + ts.getMinutes() + ts.getSeconds() / 60 - (phoneGrace(record) + Math.max(0, Number(record?.taskGraceMs) || 0)) / 60000;
     const late = Math.floor(at + 1e-6) - start;
     return late > LATE_GRACE_MIN ? late : 0;
 }
@@ -2038,6 +2039,7 @@ window.loadData = async () => {
 
     t.innerHTML = h || `<tr><td colspan="6" class="text-center py-5 text-muted">ไม่พบข้อมูล</td></tr>`;
     window.attDayCtx = { date: d, shifts: shiftsByUserDate, cash };
+    showDayTasks(window.attDayCtx, window.currentData);
     renderAttSummary(currentStatusMap, shiftsByUserDate, d);
     window.attTodoCtx = { date: d, shifts: shiftsByUserDate, status: currentStatusMap, prevDay, cash };
     renderAttTodo();
@@ -2429,7 +2431,7 @@ function renderAttDay() {
     const span = (from, to) => `left:${pct(from)};width:calc(${pct(to)} - ${pct(from)})`;
 
     const byUser = {};
-    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location, phoneGraceMs: v.phoneGraceMs }); });
+    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location, phoneGraceMs: v.phoneGraceMs, taskGraceMs: v.taskGraceMs }); });
     const forgotBy = {};
     if (isToday) (buildAttTodo(now)?.forgot || []).forEach(f => { forgotBy[f.uid] = f; });
     const uids = new Set([...Object.keys(byUser), ...Object.keys(forgotBy)]);
@@ -2558,6 +2560,7 @@ function renderAttDay() {
             <div class="tl-times" aria-hidden="true">${esc(r.times)}</div>
             <div class="tl-hrs" aria-hidden="true"><b class="${r.mainBad ? 'bad' : ''}">${esc(r.main)}</b><small>${esc(r.sub)}</small></div>
             <i class="bi bi-chevron-right tl-go" aria-hidden="true"></i>
+            ${taskSummary(ctx.taskLines?.get(r.uid))}
             ${r.cash ? `<div class="tl-cash" aria-hidden="true">${cashHtml(r.cash)}</div>` : ''}
         </div>`).join('')
         + (rows.length ? '' : '<div class="text-center text-muted py-5">ไม่พบข้อมูล</div>')
@@ -3514,6 +3517,80 @@ window.syncEditUserDates = () => {
 };
 window.openEditDatePicker = (el) => { try { el.showPicker(); } catch (e) { /* the browser opens its own */ } };
 
+const taskEditor = document.getElementById('taskEditor');
+const dayNames = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
+function appendTask(id, task) {
+    const row = document.createElement('fieldset');
+    row.className = 'task-edit';
+    row.dataset.key = id;
+    row.innerHTML = `
+        <label class="form-check form-switch mb-2">
+            <input type="checkbox" class="form-check-input active-task" ${task.active ? 'checked' : ''}> เปิดใช้งาน
+        </label>
+        <input class="form-control task-title" maxlength="80" placeholder="ชื่องาน" aria-label="ชื่องาน" value="${esc(task.title)}">
+        <input class="form-control mt-2 task-detail" maxlength="200" placeholder="รายละเอียด (ไม่บังคับ)" aria-label="รายละเอียด" value="${esc(task.detail)}">
+        <div class="task-days">${dayNames.map((name,i) => `<label><input type="checkbox" value="${i}" ${task.days.includes(i) ? 'checked' : ''}><span>${name}</span></label>`).join('')}</div>
+        ${!id ? '<button type="button" class="btn btn-sm text-danger">ลบร่าง</button>' : ''}`;
+    if (!id) row.querySelector('button').onclick = () => row.remove();
+    taskEditor.append(row);
+    if (!id) row.querySelector('.task-title').focus();
+}
+document.getElementById('newTask').onclick = () => appendTask('', { active:true, days:[] });
+
+let originalTasks;
+function editedTasks() {
+    const tasks = {};
+    for (const row of taskEditor.children) {
+        const title = row.querySelector('.task-title').value.trim();
+        const detail = row.querySelector('.task-detail').value.trim();
+        const active = row.querySelector('.active-task').checked;
+        const days = [...row.querySelectorAll('.task-days input:checked')].map(el => Number(el.value));
+        if (!title || !days.length) throw Error('กรอกชื่องานและเลือกอย่างน้อยหนึ่งวันต่อรายการ');
+        const id = row.dataset.key || crypto.randomUUID();
+        const old = originalTasks[id];
+        const start = old && (old.active || !active) ? old.start : thaiDay();
+        // Leave unrelated assignments alone if another admin edited them.
+        if (old && title === old.title && detail === old.detail && active === old.active
+            && days.join() === old.days.join()) continue;
+        if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw Error('รหัสงานไม่ถูกต้อง');
+        tasks['personalTasks.' + id] = { title, detail, days, active, start };
+    }
+    return tasks;
+}
+
+// Snapshot titles and reasons belong to the punch, not the current template.
+async function showDayTasks(ctx, logs) {
+    const day = thaiDay(Date.parse(ctx.date + 'T00:00:00+07:00'));
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Bangkok', hour:'2-digit', minute:'2-digit' });
+    ctx.taskLines = new Map();
+    const users = new Set(logs.map(l => l.userId).filter(uid => Object.keys(attUserOf(uid)?.personalTasks || {}).length));
+    await Promise.all([...users].map(async uid => {
+        try {
+            const snap = await getDocs(query(collection(db, 'users', uid, 'taskCycles'), where('dates','array-contains',day)));
+            const lines = [];
+            for (const doc of snap.docs) {
+                const cycle = doc.data();
+                const events = Object.values(cycle.history).filter(e => thaiDay(e.at.toMillis()) === day)
+                    .sort((a,b) => a.at.toMillis() - b.at.toMillis());
+                if (!events.length) continue;
+                const text = events.map(e => e.result === 'pending' ? 'ยังไม่เสร็จ: ' + e.reason
+                    : (e.result === 'ack' ? 'รับทราบ ' : 'เรียบร้อย ') + time.format(e.at.toDate()));
+                if (events.at(-1).result !== 'done') text.push('รอยืนยัน');
+                lines.push(events[0].title + ' (' + dayLabel(cycle.day) + ') · ' + text.join(' · '));
+            }
+            if (lines.length) ctx.taskLines.set(uid, lines);
+        } catch { ctx.taskLines.set(uid, ['โหลดสถานะงานไม่ได้']); }
+    }));
+    if (window.attDayCtx === ctx && ctx.taskLines.size) renderAttDay();
+}
+
+function taskSummary(lines) {
+    if (!lines) return '';
+    const [first, ...rest] = lines.map(line => esc(line));
+    return `<div class="tl-tasks">${first}${rest.length ? `<details onclick="event.stopPropagation()" onkeydown="event.stopPropagation()"><summary>อีก ${rest.length} งาน</summary>${rest.join('<br>')}</details>` : ''}</div>`;
+}
+
+
 window.openEditUser = (id) => {
     const u = window.allUserData[id]; if (!u) { console.warn('User not found:', id); return; }
     // Store the Firestore docId for saving, not the lineUserId key
@@ -3531,6 +3608,9 @@ window.openEditUser = (id) => {
         statusToggle.checked = (statusVal === 'Approved');
         syncEditUserStatus();
     }
+    originalTasks = u.personalTasks || {};
+    taskEditor.replaceChildren();
+    Object.entries(originalTasks).forEach(([id, task]) => appendTask(id, task));
     document.getElementById('editTaskClockIn').value = u.taskClockIn || '';
     document.getElementById('editTaskClockOut').value = u.taskClockOut || '';
     document.getElementById('editEnableCash').checked = u.enableCash || false;
@@ -3576,6 +3656,7 @@ window.saveEditUser = async () => {
             phone: document.getElementById('editUserPhone').value,
             dept: document.getElementById('editUserDept').value,
             status: document.getElementById('editUserStatusToggle').checked ? 'Approved' : 'Inactive',
+            ...editedTasks(),
             taskClockIn: document.getElementById('editTaskClockIn').value,
             taskClockOut: document.getElementById('editTaskClockOut').value,
             enableCash: document.getElementById('editEnableCash').checked,
