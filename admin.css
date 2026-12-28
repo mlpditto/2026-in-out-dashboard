@@ -1762,3 +1762,45 @@ thead th {
 .dd-copy-hint { font-size: 0.8rem; color: #5d6577; }
 .swal2-popup textarea.dd-copy-out { width: 100%; height: 160px; min-height: 120px; max-height: 40vh; font-size: 0.85rem; white-space: pre; overflow: auto; tab-size: 4; }
 .dd-copy-note { font-size: 0.8rem; color: #5d6577; text-align: left; margin: 0 0 8px; }
+
+/* v4.11: money handed in by the CAFE staff - daily rows, "ต้องจัดการ" cards, report table */
+.cash-line { display: flex; flex-direction: column; font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
+.cash-sent { color: #166534; }
+.cash-missing { color: #991b1b; }
+.cash-error { color: #92400e; }
+.cash-wait { color: #64748b; font-weight: 400; }
+.tl-cash { grid-column: 2 / -1; margin-top: 4px; min-width: 0; }
+.cash-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-bottom: 14px; }
+.cash-tools label { font-size: 0.8rem; color: #475569; }
+.cash-tools .form-control, .cash-tools .btn { min-height: 44px; }
+.cash-msg { padding: 10px 12px; border-radius: 8px; background: #f1f5f9; color: #334155; margin-bottom: 10px; }
+.cash-msg.bad { background: #fee2e2; color: #991b1b; }
+.cash-msg.warn { background: #fef3c7; color: #92400e; }
+.cash-table { font-size: 0.88rem; }
+.cash-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cash-table .who, .cash-table .note { overflow-wrap: anywhere; }
+.cash-table tfoot { border-top: 2px solid #94a3b8; }
+.cash-flag { display: inline-block; margin: 0 4px 3px 0; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; background: #e2e8f0; color: #334155; }
+.cash-flag-duplicate, .cash-flag-noShift { background: #fef3c7; color: #92400e; }
+.cash-flag-mismatch { background: #fee2e2; color: #991b1b; }
+.cash-note { display: block; }
+@media (max-width: 991.98px) {
+    .tl-row:has(.tl-cash) { grid-template-areas: "who hrs" "track track" "times times" "cash cash"; }
+    .tl-cash { grid-area: cash; margin-top: 0; }
+    /* each record becomes a small card, so nothing has to scroll sideways */
+    .cash-table, .cash-table tbody, .cash-table tfoot { display: block; }
+    .cash-table { position: relative; }
+    .cash-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .cash-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
+    .cash-table td, .cash-table tfoot th { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+    .cash-table td::before { content: attr(data-l); display: block; font-size: 0.72rem; font-weight: 400; color: #64748b; }
+    .cash-table .num { text-align: left; white-space: normal; }
+    .cash-table .who { grid-column: 2 / -1; }
+    .cash-table .sent { order: 1; }   /* cash, transfer and total stay on one line */
+    .cash-table .note { order: 2; }
+    .cash-table .note, .cash-table tfoot th { grid-column: 1 / -1; }
+    .cash-table .note::before { display: none; }
+    .cash-table .note:empty { display: none; }
+}
+/* the hours and the face stand after the end of the bar: leave them room on a phone */
+@media (max-width: 575.98px) { #topPerformersList .position-relative { margin-right: 60px; } }

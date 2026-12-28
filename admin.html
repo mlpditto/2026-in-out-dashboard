@@ -17,7 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <link rel="stylesheet" href="admin.css?v=4.10">
+    <link rel="stylesheet" href="admin.css?v=4.11">
 </head>
 
 <body>
@@ -72,7 +72,7 @@
                         </li>
                     </ul>
                 </div>
-                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.10</span>
+                <span class="badge bg-light border version-badge" style="font-size:11px; font-weight:500;">v4.11</span>
                 <div class="dropdown">
                     <button class="btn btn-light rounded-pill border d-flex align-items-center gap-2 px-3"
                         data-bs-toggle="dropdown"><img id="adminProfilePic" src="https://via.placeholder.com/30"
@@ -205,6 +205,7 @@
                         <!-- v4.02: who is on time, late, not in yet, still in, gone home - at a glance.
                              Filled by renderAttSummary() in admin.js after loadData(). A chip filters
                              the table rows (data-status) and lists the names under the strip. -->
+                        <div id="cashAlert" class="cash-msg bad" role="status" hidden></div>
                         <div id="attSummary" class="att-summary" aria-live="polite"></div>
                         <div id="attSummaryNames" class="att-summary-names" hidden></div>
                         <div id="attDay" class="att-day" hidden></div>
@@ -551,6 +552,20 @@
                             </div>
 
             <div id="tabReport" class="tab-section hidden">
+                <!-- v4.11: money handed in by the CAFE staff, by range of days. Read only. Filled by
+                     loadCafeCash() in admin.js; the rules of the table are in cafe-cash.js. -->
+                <div class="card shadow-sm border-0 mb-4">
+                    <div class="card-header bg-white fw-bold py-3">☕ ยอดเงิน CAFE</div>
+                    <div class="card-body">
+                        <div class="cash-tools">
+                            <label>ตั้งแต่<input type="date" id="cafeCashFrom" class="form-control" onchange="cashRangeChanged()"></label>
+                            <label>ถึง<input type="date" id="cafeCashTo" class="form-control" onchange="cashRangeChanged()"></label>
+                            <button type="button" class="btn btn-dark" onclick="loadCafeCash()">แสดง</button>
+                            <button type="button" class="btn btn-outline-success" id="cafeCashExport" onclick="exportCafeCash()" disabled>Export</button>
+                        </div>
+                        <div id="cafeCashReport" aria-live="polite"></div>
+                    </div>
+                </div>
                 <div class="card shadow-sm border-0 mb-4">
                     <div class="card-body">
                         <div class="calendar-wrap">
@@ -572,7 +587,7 @@
                     <div class="card-header bg-white fw-bold py-3">📊 อันดับชั่วโมงทำงานรายเดือน (Top Performers)
                     </div>
                     <div class="card-body">
-                        <div class="d-flex gap-2 mb-4 align-items-center">
+                        <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
                             <label class="small text-muted fw-bold">เลือกเดือน:</label>
                             <div class="btn-group">
                                 <button class="btn btn-light border" onclick="changeMonth(-1)"><i
@@ -1253,7 +1268,7 @@
         };
     </script>
 
-    <script type="module" src="admin.js?v=4.10"></script>
+    <script type="module" src="admin.js?v=4.11"></script>
 </body>
 
 </html>
