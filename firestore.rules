@@ -151,6 +151,26 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // One admin snapshot. Never expose profiles, individual rows or arbitrary metadata.
+    match /shiftTotals/extern {
+      function approvedExtern() {
+        let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        return u.status == 'Approved' && u.dept in ['Pharmacist Extern', '🎓 Pharmacist Extern'];
+      }
+      function counts(row) {
+        return row is string && row.matches('^[0-9]{1,6}(,[0-9]{1,6}){4}$');
+      }
+      function snapshot(d) {
+        return d.keys().hasOnly(['at', 'start', 'days'])
+          && d.at is timestamp && d.at <= request.time && request.time < d.at + duration.value(1, 'h')
+          && d.start is string && d.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.days is list && d.days.size() == 7
+          && counts(d.days[0]) && counts(d.days[1]) && counts(d.days[2]) && counts(d.days[3])
+          && counts(d.days[4]) && counts(d.days[5]) && counts(d.days[6]);
+      }
+      allow get: if request.auth != null && approvedExtern() && snapshot(resource.data);
+    }
+
     // 6. SURVEY RESPONSES (one document per employee, keyed by the LINE user id)
     match /survey_responses/{userId} {
       allow create, update: if isSelf(userId)
