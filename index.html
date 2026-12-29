@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.04</title>
+    <title>MLP Time Attendance v4.07</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -377,7 +377,7 @@
         .xs-err { grid-column: 1 / -1; font-size: 0.78rem; color: #b32020; font-weight: 700; }
         .xs-err:empty { display: none; }
         .xs-hint { font-size: 0.75rem; color: #5a6478; margin-top: 2px; }
-        /* v4.04: "not sure yet? hand it in anyway" note under the deadline line */
+        /* Tentative shifts stay on the roster until edited. */
         .xs-d.xs-maybe, .xs-pick.xs-maybe, .xs-pill.xs-maybe { color:#804509; background:#fff6e5; border:1px dashed #c07c27; }
         .xs-head { flex-wrap:wrap }
         .xs-actions { display:flex; gap:8px }
@@ -3229,7 +3229,7 @@
                 xs.days = next7(todayStr, byDate, pending);
                 // a choice made on the page is dropped once that day is no longer missing
                 xs.drafts = pruneDrafts(xs.days, xs.drafts);
-                if (xs.sel && !xs.days.some(d => d.date === xs.sel && d.state === 'miss')) xs.sel = null;
+                if (xs.sel && !xs.days.some(d => d.date === xs.sel && (d.state === 'miss' || d.unsure))) xs.sel = null;
                 drawExternStrip();
                 box.classList.remove('hidden');
                 return true;
@@ -3352,9 +3352,13 @@
         };
         window.externUnsure = on => {
             const cur = xs.editing ? xs.change : xs.drafts[xs.sel];
-            if (xs.busy || !cur || cur.off) return;
+            if (xs.busy || !cur || cur.off) { drawExternStrip(); return; }
             if (xs.editing) xs.change = { ...cur, unsure: on };
-            else xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, { ...cur, unsure: on }, xs.all);
+            else {
+                for (const [date, choice] of Object.entries(xs.drafts)) {
+                    if (date === xs.sel || (xs.all && sameChoice(choice, cur))) xs.drafts[date] = { ...choice, unsure: on };
+                }
+            }
             drawExternStrip(); xsFocus('#xsUnsure');
         };
         window.externSetAll = (on) => { xs.all = !!on; };
@@ -3386,7 +3390,7 @@
         // The one send button. Same documents as the "แจ้งเวร" form: neighbouring days with the
         // same shift go out as one notice (writeRequest), approved at once, late days marked.
         window.externSendDrafts = async () => {
-            if (xs.busy || !Object.keys(xs.drafts).length) return;
+            if (xs.busy || xs.editing || !Object.keys(xs.drafts).length) return;
             xs.busy = true; xs.sel = null;
             drawExternStrip();
             let sent = 0, lateDays = 0, failed = null;

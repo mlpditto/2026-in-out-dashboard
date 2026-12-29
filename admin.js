@@ -2554,7 +2554,7 @@ function renderAttDay() {
             </div>
         </div>
         <div class="tl-axis"><span class="tl-axis-l">พนักงาน · เวร</span>
-            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:${pct(nowH)}">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
+            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:clamp(44px, ${pct(nowH)}, calc(100% - 44px))">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
             <span class="tl-axis-r">ชั่วโมงวันนี้</span></div>`
         + rows.map(r => `<div class="tl-row" data-uid="${esc(r.uid)}" role="button" tabindex="0" onclick="viewUserStats('${escJs(r.uid)}')"
                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"
