@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    isExternDept, deptLabel, weekMonday, submitDeadlineMs, isLateSubmit, shortShift,
+    revision, isExternDept, deptLabel, weekMonday, submitDeadlineMs, isLateSubmit, shortShift,
     dayState, next7, missingCount, firstMissingRun, lateCount, stampFor, keepStamp, editCount, accountStartMs, inFirstWeek, pendingLeaveRanges, dayAria, stateIcon, DAY_OFF_DETAIL,
     applyChoice, pruneDrafts, draftGroups, choiceDetail, choiceLabel, sameChoice, validTimes
 } from '../extern-shift.js';
@@ -273,4 +273,35 @@ test('4. an admin edit carries the hand-in marks over, and only those', () => {
     assert.deepEqual(keepStamp(undefined), {});
     const rewritten = { userId: 'u', date: '2026-12-28', shiftDetail: '🚫 หยุด (Day Off)', ...keepStamp(old) };
     assert.equal(lateCount([rewritten], '2026-12'), 1);   // still counted after the admin made it a day off
+});
+
+const date = '2027-01-04';
+const saved = { date, userId: 'demo', unsure: true, shiftDetail: '09:00 - 18:00',
+    submittedAt: 123, submitBatch: 123, lateSubmit: false };
+test('unsure counts as handed in, even after the reminder', () => {
+    const days = next7(date, { [date]: saved });
+    assert.equal(missingCount(days), 6);
+    assert.equal(days[0].unsure, true);
+    assert.equal(days[0].late, false);
+    for (const shift of [{ shiftDetail: saved.shiftDetail }, { ...saved, shiftDetail: DAY_OFF_DETAIL }])
+        assert.ok(!next7(date, { [date]: shift })[0].unsure);
+});
+test('separate notices for adjacent identical shifts with different certainty', () => {
+    const c = { start: '09:00', end: '18:00' };
+    assert.equal(draftGroups({ [date]: c, '2027-01-05': { ...c, unsure: true } }).length, 2);
+});
+test('confirmation and edit preserve original time and late flag after Friday and Sunday deadlines', () => {
+    for (const lateSubmit of [true, false]) {
+        const old = { ...saved, lateSubmit };
+        assert.deepEqual(revision(old, old), { unsure: false });
+        const patch = revision(old, old, { start:'08:00', end:'17:00' }, th('2027-01-03T19:00'));
+        assert.equal(patch.submittedAt, 123);
+        assert.equal(patch.submitBatch, 123);
+        assert.equal(patch.lateSubmit, lateSubmit);
+        assert.equal(patch.unsure, false);
+    }
+});
+test('stale confirmation cannot replace an admin update or leave', () => {
+    for (const latest of [null, { ...saved, unsure:false }, { ...saved, shiftDetail:'ลา' }])
+        assert.throws(() => revision(latest, saved));
 });

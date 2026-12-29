@@ -1,5 +1,5 @@
 import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
-import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.06';
+import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.07';
 import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
 import { ddRosterPeople, ddRosterText } from './dd-roster.js?v=4.10';
 import { indexSales, cashStatus, clockedOut, withoutSale, reportRows, sumRows, reportCsv, fmtBaht, FLAGS, HEAD, LOAD_FAILED } from './cafe-cash.js?v=4.11';
@@ -634,11 +634,15 @@ function rosterTodayStart() {
     return today;
 }
 
+function unsureBadge(count = 1, total = false) {
+    return count ? `<span role="img" title="ยังไม่แน่ใจ" aria-label="ยังไม่แน่ใจ ${count}">🤔${total ? ' ' + count : ''}</span>` : '';
+}
+
 function getRosterExistingMap() {
     const map = new Map();
     schedAllData.forEach(v => {
         if (!v.userId || !v.date) return;
-        map.set(`${v.userId}_${v.date}`, { id: v.id, key: inferRosterShiftKey(v.shiftDetail), detail: v.shiftDetail || '' });
+        map.set(`${v.userId}_${v.date}`, { id: v.id, unsure: v.unsure === true, key: inferRosterShiftKey(v.shiftDetail), detail: v.shiftDetail || '' });
     });
     nurseRosterDraft.forEach((v, k) => map.set(k, v));
     return map;
@@ -712,7 +716,9 @@ function renderNurseRoster() {
         ${Array.from({ length: days }, (_, i) => {
             const day = i + 1;
             const dt = new Date(year, month, day);
-            return `<th class="${dayClass(day, dt.getDay())}"><div>${day}</div><small>${TH_DAY_SHORT[dt.getDay()]}</small></th>`;
+            const date = dt.toLocaleDateString('sv');
+            const n = users.filter(u => rosterMap.get(`${u.id}_${date}`)?.unsure).length;
+            return `<th class="${dayClass(day, dt.getDay())}"><div>${day}</div>${unsureBadge(n, true)}<small>${TH_DAY_SHORT[dt.getDay()]}</small></th>`;
         }).join('')}
         <th class="roster-total">ช<br><small>รวม</small></th><th class="roster-total">บ10<br><small>รวม</small></th><th class="roster-total">บ10+<br><small>รวม</small></th><th class="roster-total">บ11<br><small>รวม</small></th><th class="roster-total">ด<br><small>รวม</small></th><th class="roster-total">OT<br><small>รวม</small></th><th class="roster-total">O<br><small>รวม</small></th>
     </tr>`;
@@ -737,7 +743,7 @@ function renderNurseRoster() {
             const isDraft = nurseRosterDraft.has(docKey);
             const isPast = i + 1 <= pastDays;
             return `<td class="roster-cell${isDraft ? ' is-draft' : ''}${isPast ? ' roster-past' : ''}" style="${style}" title="${esc(cell.detail || shift?.detail || '')}"
-                onclick="setNurseRosterCell('${u.id}', '${date}')">${shift?.label || ''}</td>`;
+                onclick="setNurseRosterCell('${u.id}', '${date}')">${shift?.label || ''}${cell.unsure ? unsureBadge() : ''}</td>`;
         }).join('');
         const role = roleLabelForUser(u);
         const color = getDeptCategoryColor(role);
@@ -1154,13 +1160,13 @@ function renderSchedPage() {
         // But for robustness, let's pass a safe object string or rely on ID lookup which renderDetailModal does.
         // Since schedAllData is now fully populated, ID lookup is reliable.
 
-        h += `<tr><td class="ps-3">${esc(v.date)}</td><td>${esc(v.name)}</td><td>${detailHtml}</td><td class="text-end pe-3"><button onclick="delSched('${v.id}')" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button></td></tr>`;
+        h += `<tr><td class="ps-3">${esc(v.date)}</td><td>${esc(v.name)}</td><td>${detailHtml}${v.unsure === true ? unsureBadge() : ''}</td><td class="text-end pe-3"><button onclick="delSched('${v.id}')" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button></td></tr>`;
     });
     t.innerHTML = h || '<tr><td colspan="4" class="text-center text-muted py-3">ไม่พบข้อมูลในเดือนนี้</td></tr>';
 
     // Update pagination info
     const info = document.getElementById('schedPageInfo');
-    if (info) info.textContent = schedAllData.length > 0 ? `หน้า ${schedCurrentPage}/${totalPages} (${schedAllData.length} รายการ)` : '';
+    if (info) info.textContent = schedAllData.length > 0 ? `หน้า ${schedCurrentPage}/${totalPages} (${schedAllData.length} รายการ)${schedAllData.some(v => v.unsure === true) ? ' · 🤔 ' + schedAllData.filter(v => v.unsure === true).length : ''}` : '';
     const prevBtn = document.getElementById('schedPrevBtn');
     const nextBtn = document.getElementById('schedNextBtn');
     if (prevBtn) prevBtn.disabled = schedCurrentPage <= 1;
@@ -1890,13 +1896,14 @@ function calcLateMinutes(ts, shiftDetail, record) {
 
 // key is `${userId}_${YYYY-MM-DD}`; date is stored as a plain string, which sorts
 // chronologically, so one range query covers the whole period
-async function fetchShiftsByUserDate(startStr, endStr) {
+async function fetchShiftsByUserDate(startStr, endStr, uncertain) {
     const map = {};
     try {
         const snap = await getDocs(query(collection(db, "schedules"),
             where("date", ">=", startStr), where("date", "<=", endStr)));
         snap.forEach(d => {
             const v = d.data();
+            if (v.unsure === true) uncertain?.add(v.userId);
             if (v.userId && v.date) map[`${v.userId}_${v.date}`] = v.shiftDetail || '';
         });
     } catch (e) {
@@ -1942,7 +1949,8 @@ window.loadData = async () => {
     // null = the read failed; every place that uses it says so instead of "not handed in".
     // Read after the logs: the staff page files the money first and the clock-out second, so
     // every clock-out we see has its money in this later read.
-    const [snap, shiftsByUserDate, prevDay] = await Promise.all([getDocs(q), fetchShiftsByUserDate(d, d), prevRead]);
+    const uncertain = new Set();
+    const [snap, shiftsByUserDate, prevDay] = await Promise.all([getDocs(q), fetchShiftsByUserDate(d, d, uncertain), prevRead]);
     const cash = await fetchCashDocs(d === isoDay(new Date()) ? isoDay(prevStart) : d, d).then(indexSales)
         .catch(err => { console.error('CAFE money lookup failed', err); return null; });
     if (run !== loadRunNo) return;
@@ -2038,7 +2046,7 @@ window.loadData = async () => {
     }
 
     t.innerHTML = h || `<tr><td colspan="6" class="text-center py-5 text-muted">ไม่พบข้อมูล</td></tr>`;
-    window.attDayCtx = { date: d, shifts: shiftsByUserDate, cash };
+    window.attDayCtx = { uncertain, date: d, shifts: shiftsByUserDate, cash };
     showDayTasks(window.attDayCtx, window.currentData);
     renderAttSummary(currentStatusMap, shiftsByUserDate, d);
     window.attTodoCtx = { date: d, shifts: shiftsByUserDate, status: currentStatusMap, prevDay, cash };
@@ -2521,6 +2529,7 @@ function renderAttDay() {
         if (mark !== null && mark < 24) parts.push(`<i class="tl-full" style="left:${pct(mark)}">${fullEta !== null ? `<em>ครบ 9 ชม. ${hhOfHour(fullEta)}</em>` : ''}</i>`);
         if (offIn) parts.push(`<i class="tl-pin" style="left:${pct(offIn.ts.getHours() + offIn.ts.getMinutes() / 60)}" aria-hidden="true">!</i>`);
 
+        if (ctx.uncertain?.has(uid)) pills.push(['warn', '🤔 ยังไม่แน่ใจ']);
         const times = forgot ? `เมื่อวาน ${hhmm(forgot.inAt)}–ยังไม่ออก`
             : segs.map(s => `${s.carried ? 'เมื่อวาน' : hhmm(s.inAt)}–${s.outAt ? hhmm(s.outAt) : isToday ? 'ยังอยู่' : 'ไม่มีเวลาออก'}`).join(' · ');
         const name = u?.name || logs[0]?.name || forgot?.name || sales?.[0].name || uid;
@@ -2537,7 +2546,7 @@ function renderAttDay() {
     const km = OFFSITE_RADIUS_M >= 1000 ? `${OFFSITE_RADIUS_M / 1000} กม.` : `${OFFSITE_RADIUS_M} ม.`;
     box.innerHTML = `
         <div class="tl-head">
-            <h6>${isToday ? 'วันนี้ทั้งร้าน' : `ทั้งร้าน · ${esc(dayLabel)}`}</h6><small>แตะแถวเพื่อดูสถิติของคนนั้น</small>
+            <h6>${isToday ? 'วันนี้ทั้งร้าน' : `ทั้งร้าน · ${esc(dayLabel)}`} ${unsureBadge(ctx.uncertain?.size || 0, true)}</h6><small>แตะแถวเพื่อดูสถิติของคนนั้น</small>
             <div class="tl-legend" aria-hidden="true">
                 <span><i class="tl-k tl-k-shift"></i>เวรตามตาราง</span><span><i class="tl-k tl-k-done"></i>ทำงาน ออกแล้ว</span>
                 <span><i class="tl-k tl-k-live"></i>กำลังทำงาน</span><span><i class="tl-k tl-k-over"></i>ส่วนที่เกิน 9 ชม.</span>
@@ -2545,7 +2554,7 @@ function renderAttDay() {
             </div>
         </div>
         <div class="tl-axis"><span class="tl-axis-l">พนักงาน · เวร</span>
-            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:${pct(nowH)}">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
+            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:clamp(44px, ${pct(nowH)}, calc(100% - 44px))">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
             <span class="tl-axis-r">ชั่วโมงวันนี้</span></div>`
         + rows.map(r => `<div class="tl-row" data-uid="${esc(r.uid)}" role="button" tabindex="0" onclick="viewUserStats('${escJs(r.uid)}')"
                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"
@@ -3203,7 +3212,7 @@ window.renderMainUserList = async () => {
         const waiting = days.filter(d => d.state === 'pending').length;
         const late = lateCount(mine, monthStr);
         const edits = editCount(mine, monthStr);   // changed after the deadline: shown, never counted as late
-        const dots = days.map(d => `<span class="xs-dot xs-dot-${d.state === 'ok' ? (d.late ? 'late' : 'ok') : d.state === 'miss' ? 'miss' : d.state === 'pending' ? 'pend' : 'off'}" title="${esc(dayAria(d))}">${d.dow}</span>`).join('');
+        const dots = days.map(d => `<span class="xs-dot xs-dot-${d.state === 'ok' ? (d.late ? 'late' : 'ok') : d.state === 'miss' ? 'miss' : d.state === 'pending' ? 'pend' : 'off'}" title="${esc(dayAria(d))}">${d.unsure ? '🤔' : d.dow}</span>`).join('');
         const summary = `7 วันข้างหน้า: ${days.map(dayAria).join(', ')}. ${missing ? `ยังขาด ${missing} วัน` : waiting ? 'ไม่มีวันขาด' : 'ส่งครบ'}${waiting ? `, รออนุมัติลา ${waiting} วัน` : ''}${late ? `, ส่งช้าเดือนนี้ ${late} ครั้ง` : ''}${edits ? `, แก้เวรหลังกำหนดเดือนนี้ ${edits} ครั้ง` : ''}`;
         return `<td><div class="xs-dots" role="img" aria-label="${esc(summary)}">${dots}${missing
             ? `<span class="xs-pill xs-pill-miss" title="ยังขาด ${missing} วัน">${icon('plus', 13)} ${missing}</span>`
@@ -4316,6 +4325,7 @@ window.openEditSchedModal = async (id) => {
             Swal.fire({ title: 'กำลังบันทึก...', didOpen: () => Swal.showLoading() });
             await updateDoc(docRef, {
                 ...formValues,
+                unsure: false,
                 date: formValues.startDate
             });
             Toast.fire({ icon: 'success', title: 'แก้ไขเรียบร้อย' });
