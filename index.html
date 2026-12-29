@@ -378,6 +378,10 @@
         .xs-err:empty { display: none; }
         .xs-hint { font-size: 0.75rem; color: #5a6478; margin-top: 2px; }
         /* v4.04: "not sure yet? hand it in anyway" note under the deadline line */
+        .xs-d.xs-maybe, .xs-pick.xs-maybe, .xs-pill.xs-maybe { color:#804509; background:#fff6e5; border:1px dashed #c07c27; }
+        .xs-head { flex-wrap:wrap }
+        .xs-actions { display:flex; gap:8px }
+        @media(max-width:360px){ .xs-wk{gap:2px} .xs-d .xs-t{font-size:9px} }
         .xs-tip { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #eef3ff; color: #1c3d8f; font-size: 0.8rem; line-height: 1.45; text-align: left; }
         .xs-tip .xs-ico { margin-top: 2px; vertical-align: 0; }
         .xs-tip b { color: #12307a; }
@@ -1269,7 +1273,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.06</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.07</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1785,11 +1789,11 @@
         import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
         import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
             QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
-            EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
+            revision, EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.07';
         import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
         import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
+        import { runTransaction, getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
         import { getAuth, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
@@ -3221,12 +3225,14 @@
                     pending = pendingLeaveRanges(lv.docs.map(d => d.data()));
                 } catch (err) { console.error('Pending leave lookup failed:', err); }
                 xs.today = todayStr;
+                xs.saved = byDate; xs.editing = false; xs.change = null;
                 xs.days = next7(todayStr, byDate, pending);
                 // a choice made on the page is dropped once that day is no longer missing
                 xs.drafts = pruneDrafts(xs.days, xs.drafts);
                 if (xs.sel && !xs.days.some(d => d.date === xs.sel && d.state === 'miss')) xs.sel = null;
                 drawExternStrip();
                 box.classList.remove('hidden');
+                return true;
             } catch (err) {
                 // the strip is extra - if it cannot load, clocking in and out still work as before
                 console.error('Extern strip failed:', err);
@@ -3238,6 +3244,7 @@
             const box = document.getElementById('externStrip');
             if (!box) return;
             const days = xs.days;
+            const uncertain = days.filter(d => d.unsure);
             const missing = missingCount(days);                       // nothing in the roster yet
             const drafted = Object.keys(xs.drafts).length;            // picked here, not sent yet
             const undone = missing - drafted;
@@ -3246,16 +3253,21 @@
                 const state = d.state === 'ok' ? (d.late ? 'xs-late' : 'xs-ok') : d.state === 'miss' ? (draft ? 'xs-draft' : 'xs-miss') : d.state === 'pending' ? 'xs-pend' : 'xs-off';
                 const cls = `xs-d ${state}${d.isToday ? ' xs-today' : ''}${d.date === xs.sel ? ' xs-sel' : ''}`;
                 const head = `<span aria-hidden="true">${d.dow}</span><b aria-hidden="true">${d.dom}</b>`;
+                if (d.unsure) return `<li><button type="button" class="${cls} xs-maybe" data-date="${d.date}" aria-pressed="${d.date === xs.sel}" aria-label="${dayAria(d)} ยืนยันหรือแก้" onclick="externPickDay('${d.date}')">${head}🤔<span class="xs-t">${d.label}</span></button></li>`;
                 if (d.state !== 'miss') return `<li><div class="${cls}" role="img" aria-label="${dayAria(d)}">${head}${icon(stateIcon(d))}${d.label ? `<span class="xs-t" aria-hidden="true">${d.label}</span>` : ''}</div></li>`;
                 const label = draft ? `${d.dow} ${d.dom} เลือกแล้ว ยังไม่ส่ง ${choiceLabel(draft)} แตะเพื่อแก้` : `${dayAria(d)} แตะเพื่อเลือกกะ`;
-                const body = draft ? `${icon(draft.off ? 'cup' : 'check')}${draft.off ? '' : `<span class="xs-t" aria-hidden="true">${choiceLabel(draft)}</span>`}` : icon('plus');
+                const body = draft ? `${draft.unsure ? '🤔' : icon(draft.off ? 'cup' : 'check')}${draft.off ? '' : `<span class="xs-t" aria-hidden="true">${choiceLabel(draft)}</span>`}` : icon('plus');
                 return `<li><button type="button" class="${cls}" data-date="${d.date}" aria-pressed="${d.date === xs.sel}" aria-label="${label}" onclick="externPickDay('${d.date}')">${head}${body}</button></li>`;
             }).join('');
 
             let picker = '';
             const selDay = days.find(d => d.date === xs.sel);
-            if (selDay) {
-                const cur = xs.drafts[xs.sel];
+            if (selDay?.unsure && !xs.editing) {
+                picker = `<div class="xs-pick xs-maybe"><b>${selDay.dow}. ${selDay.dom} · ${selDay.label}</b> 🤔 ยังไม่แน่ใจ
+                    <div class="xs-actions"><button class="xs-btn xs-btn-pri" onclick="externRevise()">✓ ยืนยัน</button>
+                    <button class="xs-btn xs-btn-line" onclick="externEdit()">✎ แก้</button></div></div>`;
+            } else if (selDay) {
+                const cur = xs.editing ? xs.change : xs.drafts[xs.sel];
                 const chips = QUICK_SHIFTS.map(([a, b]) => {
                     const c = { start: a, end: b };
                     return `<button type="button" class="xs-c${sameChoice(cur, c) ? ' on' : ''}" aria-pressed="${sameChoice(cur, c)}" aria-label="กะ ${a} ถึง ${b}" onclick="externChoose('${a}', '${b}')">${choiceLabel(c)}</button>`;
@@ -3264,10 +3276,11 @@
                     <div class="xs-pick" id="xsPick" role="group" aria-label="เลือกกะ ${selDay.dow} ${selDay.dom}">
                         <div class="xs-pick-h"><b>${selDay.dow}. ${selDay.dom}</b> เลือกกะ</div>
                         <div class="xs-g3">${chips}</div>
-                        ${missing > 1 ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsAll" ${xs.all ? 'checked' : ''} onchange="externSetAll(this.checked)"><span class="xs-sw" aria-hidden="true"></span><span>ใช้กะนี้กับวันที่ขาดทั้งหมด (${missing} วัน)</span></label>` : ''}
+                        ${cur && !cur.off ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsUnsure" ${cur.unsure ? 'checked' : ''} onchange="externUnsure(this.checked)"><span class="xs-sw" aria-hidden="true"></span>🤔 ยังไม่แน่ใจ</label>` : ''}
+                        ${!xs.editing && missing > 1 ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsAll" ${xs.all ? 'checked' : ''} onchange="externSetAll(this.checked)"><span class="xs-sw" aria-hidden="true"></span><span>ใช้กะนี้กับวันที่ขาดทั้งหมด (${missing} วัน)</span></label>` : ''}
                         <div class="xs-pick-foot">
                             <button type="button" class="xs-link" aria-expanded="${xs.custom}" aria-controls="xsCustom" onclick="externToggleCustom()">${icon('pencil', 16)} เวลาอื่น</button>
-                            ${cur ? `<button type="button" class="xs-link" onclick="externClearDay()">ไม่ส่งวันนี้</button>` : ''}
+                            ${cur && !xs.editing ? `<button type="button" class="xs-link" onclick="externClearDay()">ไม่ส่งวันนี้</button>` : ''}
                         </div>
                         ${xs.custom ? `<div class="xs-custom" id="xsCustom">
                             <label>เริ่ม<input type="time" id="xsStart" value="${xs.cStart}" oninput="externCustomInput()"></label>
@@ -3279,20 +3292,21 @@
             }
 
             let action = '';
-            if (drafted) action = `
+            if (xs.editing) action = `<button class="xs-btn xs-btn-pri" onclick="externRevise(true)" ${!xs.change || xs.busy ? 'disabled' : ''}>บันทึกการแก้ไข</button>`;
+            else if (drafted) action = `
                     ${selDay ? '' : `<div class="xs-hint">ขอบน้ำเงิน = เลือกแล้ว ยังไม่ส่ง · แตะวันเพื่อแก้</div>`}
                     <button type="button" class="xs-btn xs-btn-pri" id="xsSend" ${xs.busy ? 'disabled' : ''} onclick="externSendDrafts()">${xs.busy
                         ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> กำลังส่ง...' : `${icon('check')} ส่ง ${drafted} วัน`}</button>`;
             else if (missing && !selDay) action = `<button type="button" class="xs-btn xs-btn-pri" onclick="externPickDay('${days.find(d => d.state === 'miss').date}', true)">${icon('plus')} ส่งเวร ${missing} วัน</button>`;
 
             box.innerHTML = `
-                    <div class="xs-head"><span>7 วันข้างหน้า</span>${undone > 0 ? `<span class="xs-pill xs-pill-miss" role="img" aria-label="ยังไม่ส่ง ${undone} วัน">${icon('plus')} ${undone}</span>` : ''}${drafted
+                    <div class="xs-head"><span>7 วันข้างหน้า</span>${uncertain.length ? `<span class="xs-pill xs-maybe" title="ยังไม่แน่ใจ">🤔 ${uncertain.length}</span>` : ''}<button class="xs-link" aria-label="ข้อมูลการส่งเวร" onclick="externInfo()">ⓘ</button>${undone > 0 ? `<span class="xs-pill xs-pill-miss" role="img" aria-label="ยังไม่ส่ง ${undone} วัน">${icon('plus')} ${undone}</span>` : ''}${drafted
                         ? `<span class="xs-pill xs-pill-draft" role="img" aria-label="เลือกแล้ว ยังไม่ส่ง ${drafted} วัน">${icon('pencil')} ${drafted}</span>` : ''}${!missing
                         ? `<span class="xs-pill xs-pill-ok" role="img" aria-label="ส่งครบแล้ว">${icon('check')}</span>` : ''}</div>
                     <ul class="xs-wk">${cells}</ul>
                     ${picker}
                     <div class="xs-due" title="เวรของสัปดาห์ถัดไป (จ. - อา.) ส่งภายในวันศุกร์ 20:00 น. ส่งหลังจากนั้นยังลงเวลาได้ แต่ติดป้ายส่งช้า">${icon('clock')}<span>เวรสัปดาห์หน้า ส่งภายใน <b>${DEADLINE_LABEL}</b></span></div>
-                    ${missing ? `<div class="xs-tip">${icon('pencil', 16)}<span>ยังไม่แน่ใจเวร? <b>ส่งไว้ก่อนได้</b> แก้ทีหลังได้ที่ "แจ้งลา / เวร" การแก้ไม่นับเป็นส่งช้า</span></div>` : ''}
+                    ${uncertain.length || Object.values(xs.drafts).some(c => c.unsure) ? '<div class="xs-tip">ยืนยันภายใน 18:00 น. ของวันก่อนเข้าเวร</div>' : ''}
                     ${action}
                     <div class="xs-legend" aria-hidden="true"><span>${icon('check')} ส่งแล้ว</span><span>${icon('plus')} ยังไม่ส่ง</span><span>${icon('cup')} หยุด/ลา</span>${days.some(d => d.state === 'pending') ? `<span>${icon('hourglass')} รออนุมัติลา</span>` : ''}<span>${icon('clock')} ส่งช้า</span></div>`;
         }
@@ -3301,6 +3315,7 @@
         // Tap a day that has nothing handed in: the picker opens under the strip. Tap it again to close.
         window.externPickDay = (date, keepOpen) => {
             if (xs.busy) return;
+            xs.editing = false; xs.change = null;
             if (xs.sel === date && !keepOpen) xs.sel = null;
             else {
                 xs.sel = date;
@@ -3310,17 +3325,49 @@
                 xs.custom = false; xs.err = '';
             }
             drawExternStrip();
-            if (xs.sel) { xsFocus('.xs-c'); if (keepOpen) document.getElementById('externStrip').scrollIntoView({ block: 'nearest' }); }
+            if (xs.sel) { xsFocus(xs.saved[date]?.unsure ? '.xs-actions button' : '.xs-c'); if (keepOpen) document.getElementById('externStrip').scrollIntoView({ block: 'nearest' }); }
             else xsFocus(`button[data-date="${date}"]`);
+        };
+        window.externInfo = () => Swal.fire('🤔 ยังไม่แน่ใจ', 'เลือกกะก่อนแล้วเปิดสวิตช์ ส่งแล้วนับว่าส่งเวร แก้ทีหลังได้โดยไม่เปลี่ยนเวลาส่งครั้งแรก ยืนยันภายใน 18:00 น. ของวันก่อนเข้าเวร หากยังไม่ยืนยัน กะเดิมยังอยู่ ลงเวลาได้ตามปกติ', 'info');
+        window.externEdit = () => {
+            if (xs.busy) return;
+            xs.editing = true; xs.change = null; xs.custom = false;
+            drawExternStrip(); xsFocus('.xs-c');
+        };
+        window.externRevise = async (edit = false) => {
+            if (xs.busy || !xs.sel || (edit && !xs.change)) return;
+            const shown = xs.saved[xs.sel], choice = edit ? xs.change : null;
+            const ref = doc(db, 'schedules', currentUser.lineUserId + '_' + xs.sel);
+            xs.busy = true;
+            try {
+                await runTransaction(db, async tx => {
+                    const patch = revision((await tx.get(ref)).data(), shown, choice, Date.now());
+                    if (choice) patch.editedAt = serverTimestamp();
+                    tx.update(ref, patch);
+                });
+                xs.sel = null;
+                loadSchedule(); loadHistory();
+            } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message, 'error'); }
+            finally { xs.busy = false; await renderExternStrip(xs.today); }
+        };
+        window.externUnsure = on => {
+            const cur = xs.editing ? xs.change : xs.drafts[xs.sel];
+            if (xs.busy || !cur || cur.off) return;
+            if (xs.editing) xs.change = { ...cur, unsure: on };
+            else xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, { ...cur, unsure: on }, xs.all);
+            drawExternStrip(); xsFocus('#xsUnsure');
         };
         window.externSetAll = (on) => { xs.all = !!on; };
         // a shift chip (start, end) or "หยุด" (no arguments)
         window.externChoose = (start, end) => {
             if (!xs.sel || xs.busy) return;
-            xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, start ? { start, end } : { off: true }, xs.all && missingCount(xs.days) > 1);
-            xs.sel = null; xs.custom = false; xs.err = '';
+            const old = xs.editing ? xs.change : xs.drafts[xs.sel];
+            const choice = start ? { start, end, unsure: !!old?.unsure } : { off: true };
+            if (xs.editing) xs.change = choice;
+            else xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, choice, xs.all);
+            xs.custom = false; xs.err = '';
             drawExternStrip();
-            xsFocus('#xsSend');
+            xsFocus('.xs-c.on');
         };
         window.externToggleCustom = () => { xs.custom = !xs.custom; xs.err = ''; drawExternStrip(); xsFocus(xs.custom ? '#xsStart' : '.xs-link'); };
         window.externCustomInput = () => { xs.cStart = document.getElementById('xsStart').value; xs.cEnd = document.getElementById('xsEnd').value; };
@@ -3346,7 +3393,7 @@
             try {
                 // read the roster again first: a day that got a shift meanwhile is never written over
                 const picked = Object.keys(xs.drafts).length;
-                await renderExternStrip(xs.today);
+                if (!await renderExternStrip(xs.today)) throw Error("โหลดเวรไม่สำเร็จ ลองส่งอีกครั้ง");
                 const groups = draftGroups(xs.drafts);
                 const skipped = picked - Object.keys(xs.drafts).length;
                 const sentAtMs = Date.now();   // one press = one submitBatch
@@ -3355,7 +3402,7 @@
                     const r = await writeRequest({
                         type: 'แจ้งเวลาปฏิบัติงาน', start: g.start, end: g.end, startTime: c.start || '', endTime: c.end || '',
                         finalReason: c.off ? '[แจ้งวันหยุด] (ไม่มีเหตุผลเพิ่มเติม)' : `[ลงเวร ${c.start} - ${c.end}] (ไม่มีเหตุผลเพิ่มเติม)`,
-                        attachLink: '', externOff: !!c.off, sentAtMs
+                        attachLink: '', externOff: !!c.off, unsure: !!c.unsure, sentAtMs
                     });
                     g.dates.forEach(d => delete xs.drafts[d]);
                     sent += g.dates.length; lateDays += r.lateDays;
@@ -3577,7 +3624,7 @@
         // The one place a request is written: the request form, the quick shift chips and the
         // Extern inline picker all end here. A work-schedule notice is approved at once and goes
         // straight onto the roster; anything else waits for the admin.
-        async function writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff, sentAtMs = Date.now() }) {
+        async function writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff, unsure = false, sentAtMs = Date.now() }) {
             const isWorkSchedule = (type === 'แจ้งเวลาปฏิบัติงาน');
             const externUser = isExternDept(currentUser.dept);
             // Auto-Approve logic for Work Schedule
@@ -3607,7 +3654,7 @@
                 const startedMs = accountStartMs(currentUser);   // first 7 days of the account: nothing is late
 
                 while (c <= finish) {
-                    let ds = c.toLocaleDateString('sv');
+                    let ds = c.toISOString().slice(0, 10);
                     batchPromises.push(setDoc(doc(db, "schedules", `${currentUser.lineUserId}_${ds}`), {
                         userId: currentUser.lineUserId, name: currentUser.name, date: ds, shiftDetail: shiftDetail,
                         reason: finalReason, attachLink: attachLink || '', timestamp: serverTimestamp(),
@@ -3615,6 +3662,7 @@
                         // or - for a change - the marks it already had + editedAfterDeadline / editedAt
                         ...(externUser ? {
                             ...stampFor(ds, sentAtMs, onRoster[ds], startedMs),
+                            unsure: !externOff && unsure,
                             submittedAt: onRoster[ds]?.submittedAt || serverTimestamp(),
                             ...(onRoster[ds] ? { editedAt: serverTimestamp() } : {})
                         } : {})
@@ -3624,7 +3672,7 @@
                         if (!onRoster[ds] && st.lateSubmit) lateDays++;
                         if (onRoster[ds] && st.editedAfterDeadline) editedDays++;
                     }
-                    c.setDate(c.getDate() + 1);
+                    c.setUTCDate(c.getUTCDate() + 1);
                 }
                 await Promise.all(batchPromises);
             }
