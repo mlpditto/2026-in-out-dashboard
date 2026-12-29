@@ -70,6 +70,7 @@ export function next7(todayStr, byDate, pending) {
     return Array.from({ length: 7 }, (_, i) => {
         const date = addDays(todayStr, i);
         const st = dayState(byDate?.[date]);
+        if (st.state === 'ok' && byDate[date].unsure === true && st.label) st.unsure = true;
         const wait = st.state === 'miss' && (pending || []).find(r => r.start <= date && date <= r.end);
         return { date, dow: TH_DOW[dowOf(date)], dom: Number(date.slice(8)), isToday: i === 0, ...st, ...(wait ? { state: 'pending', leaveType: wait.type } : {}) };
     });
@@ -189,7 +190,7 @@ export function draftGroups(drafts) {
     const groups = [];
     Object.keys(drafts || {}).sort().forEach(date => {
         const g = groups[groups.length - 1];
-        if (g && addDays(g.end, 1) === date && sameChoice(g.choice, drafts[date])) { g.end = date; g.dates.push(date); }
+        if (g && addDays(g.end, 1) === date && !!g.choice.unsure === !!drafts[date].unsure && sameChoice(g.choice, drafts[date])) { g.end = date; g.dates.push(date); }
         else groups.push({ start: date, end: date, choice: drafts[date], dates: [date] });
     });
     return groups;
@@ -212,4 +213,16 @@ export const icon = (name, size = 18) =>
 const STATE_WORD = { ok: 'ส่งแล้ว', miss: 'ยังไม่ส่ง', off: 'หยุด', leave: 'ลา', pending: 'รออนุมัติลา' };
 export const stateIcon = (d) => (d.state === 'ok' ? (d.late ? 'clock' : 'check') : d.state === 'miss' ? 'plus' : d.state === 'pending' ? 'hourglass' : 'cup');
 // Thai sentence for screen readers, e.g. "พฤ 24 ส่งแล้ว 09-18" / "อ 29 ยังไม่ส่ง".
-export const dayAria = (d) => `${d.dow} ${d.dom} ${d.state === 'ok' && d.late ? 'ส่งช้า' : STATE_WORD[d.state]}${d.label ? ' ' + d.label : ''}`;
+export const dayAria = (d) => `${d.dow} ${d.dom} ${d.unsure ? 'ยังไม่แน่ใจ ' : ''}${d.state === 'ok' && d.late ? 'ส่งช้า' : STATE_WORD[d.state]}${d.label ? ' ' + d.label : ''}`;
+
+// Confirm by patching the original row. A stale screen must never undo an admin edit.
+export function revision(old, shown, choice, now) {
+    if (!old || old.unsure !== true || old.shiftDetail !== shown.shiftDetail ||
+        old.submitBatch !== shown.submitBatch || old.editBatch !== shown.editBatch ||
+        old.date !== shown.date || old.userId !== shown.userId) throw Error('เวรเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง');
+    if (!choice) return { unsure: false };
+    if (!choice.off && !validTimes(choice.start, choice.end)) throw Error('เลือกกะก่อน');
+    const shiftDetail = choice.off ? DAY_OFF_DETAIL : `⏰ ${choice.start} - ${choice.end}`;
+    return { ...stampFor(old.date, now, old), shiftDetail, reason: shiftDetail,
+        unsure: !choice.off && choice.unsure === true };
+}
