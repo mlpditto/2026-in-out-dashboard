@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.07</title>
+    <title>MLP Time Attendance v4.08</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -358,6 +358,7 @@
         .xs-pick-h { font-size: 0.82rem; color: #5a6478; margin-bottom: 8px; }
         .xs-pick-h b { color: #1c2333; }
         .xs-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .xs-c:has(> .xs-count) { flex-direction: column; }
         .xs-c { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 8px 2px; border: 1.5px solid #c9d0de; background: #fff;
             color: #1c2333; border-radius: 9px; font-weight: 800; font-size: 0.9rem; font-family: inherit; }
         .xs-c.on { background: #1f56d8; color: #fff; border-color: #1f56d8; }
@@ -1273,7 +1274,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.07</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.08</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1792,6 +1793,7 @@
             revision, EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.07';
         import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
         import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
+        import { COUNTS_ENABLED, externTeam, MAX_AGE, readCounts } from './shift-counts.js?v=3';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { runTransaction, getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -3206,6 +3208,32 @@
         // shift, and one "ส่ง N วัน" button writes them. Nothing is saved before that button.
         const xs = { today: '', days: [], drafts: {}, sel: null, all: true, custom: false, cStart: '10:00', cEnd: '19:00', err: '', busy: false };
 
+        let countRequest = 0, countExpiry;
+        async function loadCounts() {
+            const request = ++countRequest;
+            clearTimeout(countExpiry);
+            xs.counts = null;
+            if (!COUNTS_ENABLED || !externTeam(currentUser.dept)) return;
+            try {
+                const snap = await getDocFromServer(doc(db, 'shiftTotals', 'extern'));
+                if (request !== countRequest || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+                const value = snap.data();
+                if (!readCounts(value, xs.today)) return;
+                xs.counts = value;
+                countExpiry = setTimeout(() => {
+                    xs.counts = null;
+                    document.querySelectorAll('#externStrip .xs-count').forEach(el => el.remove());
+                    document.querySelectorAll('#externStrip [aria-describedby^="xsCount"]').forEach(el => el.removeAttribute('aria-describedby'));
+                }, value.at.toMillis() + MAX_AGE - Date.now());
+                if (xs.sel && !xs.custom) {
+                    const active = document.activeElement;
+                    const index = [...document.querySelectorAll('#externStrip button, #externStrip input')].indexOf(active);
+                    drawExternStrip();
+                    if (index >= 0) document.querySelectorAll('#externStrip button, #externStrip input')[index]?.focus({ preventScroll: true });
+                }
+            } catch { /* the picker works without counts */ }
+        }
+
         async function renderExternStrip(todayStr) {
             const box = document.getElementById('externStrip');
             if (!box) return;
@@ -3225,6 +3253,7 @@
                     pending = pendingLeaveRanges(lv.docs.map(d => d.data()));
                 } catch (err) { console.error('Pending leave lookup failed:', err); }
                 xs.today = todayStr;
+                if (!xs.busy) loadCounts();
                 xs.saved = byDate; xs.editing = false; xs.change = null;
                 xs.days = next7(todayStr, byDate, pending);
                 // a choice made on the page is dropped once that day is no longer missing
@@ -3268,13 +3297,14 @@
                     <button class="xs-btn xs-btn-line" onclick="externEdit()">✎ แก้</button></div></div>`;
             } else if (selDay) {
                 const cur = xs.editing ? xs.change : xs.drafts[xs.sel];
-                const chips = QUICK_SHIFTS.map(([a, b]) => {
+                const summary = readCounts(xs.counts, xs.sel);
+                const chips = QUICK_SHIFTS.map(([a, b], i) => {
                     const c = { start: a, end: b };
-                    return `<button type="button" class="xs-c${sameChoice(cur, c) ? ' on' : ''}" aria-pressed="${sameChoice(cur, c)}" aria-label="กะ ${a} ถึง ${b}" onclick="externChoose('${a}', '${b}')">${choiceLabel(c)}</button>`;
+                    return `<button type="button" class="xs-c${sameChoice(cur, c) ? ' on' : ''}" aria-pressed="${sameChoice(cur, c)}" aria-label="กะ ${a} ถึง ${b}" ${summary ? `aria-describedby="xsCount${i}"` : ''} onclick="externChoose('${a}', '${b}')">${choiceLabel(c)}${summary ? `<small class="xs-count" id="xsCount${i}" title="จำนวนคนที่ลงแล้ว">👥 ${summary.counts[i]}</small>` : ''}</button>`;
                 }).join('') + `<button type="button" class="xs-c${cur?.off ? ' on' : ''}" aria-pressed="${!!cur?.off}" aria-label="วันหยุด" onclick="externChoose()">${icon('cup')} หยุด</button>`;
                 picker = `
                     <div class="xs-pick" id="xsPick" role="group" aria-label="เลือกกะ ${selDay.dow} ${selDay.dom}">
-                        <div class="xs-pick-h"><b>${selDay.dow}. ${selDay.dom}</b> เลือกกะ</div>
+                        <div class="xs-pick-h"><b>${selDay.dow}. ${selDay.dom}</b> เลือกกะ${summary ? `<small class="xs-count"> · 👥 ลงแล้ว ${summary.time} น.</small>` : ''}</div>
                         <div class="xs-g3">${chips}</div>
                         ${cur && !cur.off ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsUnsure" ${cur.unsure ? 'checked' : ''} onchange="externUnsure(this.checked)"><span class="xs-sw" aria-hidden="true"></span>🤔 ยังไม่แน่ใจ</label>` : ''}
                         ${!xs.editing && missing > 1 ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsAll" ${xs.all ? 'checked' : ''} onchange="externSetAll(this.checked)"><span class="xs-sw" aria-hidden="true"></span><span>ใช้กะนี้กับวันที่ขาดทั้งหมด (${missing} วัน)</span></label>` : ''}
@@ -3328,7 +3358,7 @@
             if (xs.sel) { xsFocus(xs.saved[date]?.unsure ? '.xs-actions button' : '.xs-c'); if (keepOpen) document.getElementById('externStrip').scrollIntoView({ block: 'nearest' }); }
             else xsFocus(`button[data-date="${date}"]`);
         };
-        window.externInfo = () => Swal.fire('🤔 ยังไม่แน่ใจ', 'เลือกกะก่อนแล้วเปิดสวิตช์ ส่งแล้วนับว่าส่งเวร แก้ทีหลังได้โดยไม่เปลี่ยนเวลาส่งครั้งแรก ยืนยันภายใน 18:00 น. ของวันก่อนเข้าเวร หากยังไม่ยืนยัน กะเดิมยังอยู่ ลงเวลาได้ตามปกติ', 'info');
+        window.externInfo = () => Swal.fire('🤔 ยังไม่แน่ใจ', (COUNTS_ENABLED ? '👥 นับกะตรงเวลาในแผนก รวมกะที่ยังไม่แน่ใจและของตัวเอง ณ เวลาที่แสดง ยอดอาจเปลี่ยนได้เมื่อแอดมินโหลดตารางอีกครั้ง · ' : '') + 'เลือกกะก่อนแล้วเปิดสวิตช์ ส่งแล้วนับว่าส่งเวร แก้ทีหลังได้โดยไม่เปลี่ยนเวลาส่งครั้งแรก ยืนยันภายใน 18:00 น. ของวันก่อนเข้าเวร หากยังไม่ยืนยัน กะเดิมยังอยู่ ลงเวลาได้ตามปกติ', 'info');
         window.externEdit = () => {
             if (xs.busy) return;
             xs.editing = true; xs.change = null; xs.custom = false;

@@ -7,7 +7,8 @@ import { thaiDay, dayLabel, taskGrace } from './personal-tasks.js?v=4.06.1';
 import { callPhone, phoneGrace } from './phone.js?v=4.05';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { getFirestore, collection, query, where, getDocs, getDocsFromServer, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { COUNTS_ENABLED, totals } from './shift-counts.js?v=3';
+import { getDocFromServer, runTransaction, serverTimestamp, getFirestore, collection, query, where, getDocs, getDocsFromServer, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 
 // --- 🔴 CONFIG (Public) ---
@@ -1173,6 +1174,25 @@ function renderSchedPage() {
     if (nextBtn) nextBtn.disabled = schedCurrentPage >= totalPages;
 }
 
+// Publish just one seven-day snapshot. Read the version before reading source rows.
+async function refreshExternCounts() {
+    const ref = doc(db, 'shiftTotals', 'extern');
+    const previous = (await getDocFromServer(ref)).data()?.at?.toMillis();
+    const start = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    const users = await getDocsFromServer(query(collection(db, 'users'),
+        where('dept', 'in', ['Pharmacist Extern', '🎓 Pharmacist Extern'])));
+    const roster = await getDocsFromServer(query(collection(db, 'schedules'),
+        where('date', '>=', start), where('date', '<=', addDays(start, 6))));
+    if ([users, roster].some(s => s.metadata.hasPendingWrites || s.metadata.fromCache)) return;
+    const members = new Set(users.docs.filter(d => d.data().status === 'Approved').map(d => d.id));
+    const snapshot = totals(start, members, roster.docs);
+    await runTransaction(db, async tx => {
+        const current = (await tx.get(ref)).data();
+        if (current?.at?.toMillis() !== previous) return;
+        tx.set(ref, { ...snapshot, at: serverTimestamp() });
+    });
+}
+
 window.loadSchedules = async () => {
     const t = document.getElementById('schedTableBody');
     if (!t) return;
@@ -1219,6 +1239,7 @@ window.loadSchedules = async () => {
         schedCurrentPage = 1;
         renderSchedPage();
         renderNurseRoster();
+        if (COUNTS_ENABLED) refreshExternCounts().catch(() => console.warn('Shift totals unavailable'));
     } catch (err) {
         console.error("Error loading schedules:", err);
         t.innerHTML = '<tr><td colspan="4" class="text-center text-danger">เกิดข้อผิดพลาดในการโหลดข้อมูล</td></tr>';
