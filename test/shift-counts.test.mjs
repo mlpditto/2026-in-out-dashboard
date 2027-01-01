@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { totals, readCounts, MAX_AGE, externTeam, COUNTS_ENABLED } from '../shift-counts.js';
+import { totals, readCounts, MAX_AGE, externTeam, COUNTS_ENABLED, countText } from '../shift-counts.js';
 const date = '2026-12-29', now = Date.parse(date + 'T09:00:00+07:00');
 const members = new Set(['a', 'b']);
 const row = (userId, shiftDetail = '09:00 - 18:00', day = date) => ({
@@ -43,4 +43,8 @@ test('slight device lag is tolerated and an empty department clears stale totals
     assert.equal(readCounts(sum(row('a')), date, now - 30000).counts[1], 1);
     assert.equal(readCounts(sum(row('a')), date, now - 61000), null);
     assert.deepEqual(totals(date, new Set(), [row('a')]).days, Array(7).fill('0,0,0,0,0'));
+});
+
+test('more than two people is 3+, never blank and never the exact number', () => {
+    assert.deepEqual([0, 1, 2, 3, 12].map(countText), ['0', '1', '2', '3+', '3+']);
 });

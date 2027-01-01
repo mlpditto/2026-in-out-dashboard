@@ -15,7 +15,7 @@ This is advisory, not live. Concurrent submissions appear together only after bo
 
 ## Daily incremental budget (synthetic examples)
 
-All valid slots are shown, including 0 and 1. No minimum team size. Missing, invalid or denied data and snapshots aged 60 minutes or more have no numeric fallback.
+All valid slots are shown, including 0 and 1. More than two is shown as 3+. No minimum team size. Missing, invalid or denied data and snapshots aged 60 minutes or more have no numeric fallback.
 
 [Firestore pricing and rules reads](https://firebase.google.com/docs/firestore/pricing) gives one eligible database per project 50,000 reads and 20,000 writes per day, resetting around midnight Pacific. These allowances are shared with existing traffic.
 

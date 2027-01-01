@@ -4,6 +4,8 @@ import { addDays, QUICK_SHIFTS, dayState, shortShift } from './extern-shift.js?v
 export const COUNTS_ENABLED = true;
 export const MAX_AGE = 60 * 60 * 1000;
 export const externTeam = dept => ['Pharmacist Extern', '🎓 Pharmacist Extern'].includes(dept);
+// A shift with enough people says so without the exact number (owner, 1 Jan 2027).
+export const countText = n => n > 2 ? '3+' : String(n);
 const labels = QUICK_SHIFTS.map(pair => shortShift(pair.join('-')));
 
 // Rebuild, never increment. Only canonical document keys for approved members count.
