@@ -27,9 +27,15 @@ service cloud.firestore {
     }
 
     // The only user fields an employee may touch on their own document (LINE profile
-    // sync and the avatar they upload) - everything else stays admin-only.
+    // sync, the avatar they upload and their own phone number) - everything else stays
+    // admin-only.
     function selfEditableUserKeys() {
-      return ['pictureUrl', 'displayName', 'customPhotoURL', 'lastProfileUpdate', 'lastPhotoUploadAt'];
+      return ['pictureUrl', 'displayName', 'customPhotoURL', 'lastProfileUpdate', 'lastPhotoUploadAt', 'phone'];
+    }
+
+    // A Thai number, digits only: 0 and 8 or 9 more. phone.js holds the same pattern.
+    function validPhone(value) {
+      return value is string && value.matches('^0[0-9]{8,9}$');
     }
 
     // 1. GLOBAL ADMIN OVERRIDE
@@ -47,16 +53,62 @@ service cloud.firestore {
       // Self registration must land as Pending - nobody approves themselves - and the
       // document id has to be the caller's own id.
       allow create: if isSelf(userId)
+                    && !('personalTasks' in request.resource.data)
                     && request.resource.data.status == 'Pending'
                     && request.resource.data.lineUserId == userId;
 
-      // Profile picture sync / avatar upload only.
+      // Profile picture sync / avatar upload / own phone number only. The phone is checked
+      // only when it changes, so an old malformed one does not block a picture sync, and it
+      // cannot be deleted from here.
       allow update: if isSelf(userId)
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(selfEditableUserKeys());
+                         .hasOnly(selfEditableUserKeys())
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone'])
+                        || validPhone(request.resource.data.get('phone', null)));
 
       allow delete: if isAdmin();
     }
+
+    // One document per scheduled date. Each attendance can append one
+    // server-stamped event. No edits to history, no reopening completed work.
+    match /users/{uid}/taskCycles/{key} {
+      function validEvent(d, task, today) {
+        let e = d.history[d.last];
+        let stamp = get(/databases/$(database)/documents/attendance/$(d.last)).data;
+        return e.keys().hasOnly(['at','result','reason','title'])
+          && e.at == request.time && e.title == task.title
+          && stamp.get('auto', false) == false
+          && stamp.get('userAgent', '') != 'Evaluate-System (Auto 23:00)'
+          && stamp.userId == uid && stamp.timestamp <= request.time
+          && stamp.timestamp >= request.time - duration.value(5, 'm')
+          && e.reason is string && e.reason.size() <= 160
+          && d.done == (e.result == 'done')
+          && ((stamp.type == 'เข้างาน' && e.result == 'ack' && e.reason == '')
+            || (stamp.type == 'ออกงาน' && ((e.result == 'done' && e.reason == '')
+              || (e.result == 'pending' && e.reason.matches('.*[^\\s].*')))))
+          && d.dates is list && today in d.dates;
+      }
+      function validCycle(d, creating) {
+        let task = get(/databases/$(database)/documents/users/$(uid)).data.personalTasks[d.id];
+        let today = int((request.time.toMillis() + 25200000) / 86400000);
+        let old = creating ? {} : resource.data.history;
+        let dates = creating ? [] : resource.data.dates;
+        return d.keys().hasOnly(['id','day','last','done','history','dates'])
+          && task.active && d.day is int && d.day >= task.start && d.day <= today
+          && key == d.id + '_' + string(d.day)
+          && (creating ? (d.day >= today - ((today + 3) % 7)
+                          && ((d.day + 3) % 7) in task.days)
+                       : (!resource.data.done && d.day == resource.data.day && d.id == resource.data.id))
+          && d.last is string && d.last.matches('[a-zA-Z0-9]{20}')
+          && !(d.last in old) && d.history.diff(old).affectedKeys().hasOnly([d.last])
+          && d.dates == (today in dates ? dates : dates.concat([today]))
+          && validEvent(d, task, today);
+      }
+      allow read: if isSelf(uid);
+      allow create: if isSelf(uid) && validCycle(request.resource.data, true);
+      allow update: if isSelf(uid) && validCycle(request.resource.data, false);
+    }
+
 
     // 3. ATTENDANCE (clock in / clock out records, including the GPS fix)
     match /attendance/{id} {
@@ -99,6 +151,26 @@ service cloud.firestore {
                             && request.resource.data.userId + '_' + request.resource.data.date == schedId;
 
       allow delete: if isAdmin();
+    }
+
+    // One admin snapshot. Never expose profiles, individual rows or arbitrary metadata.
+    match /shiftTotals/extern {
+      function approvedExtern() {
+        let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        return u.status == 'Approved' && u.dept in ['Pharmacist Extern', '🎓 Pharmacist Extern'];
+      }
+      function counts(row) {
+        return row is string && row.matches('^[0-9]{1,6}(,[0-9]{1,6}){4}$');
+      }
+      function snapshot(d) {
+        return d.keys().hasOnly(['at', 'start', 'days'])
+          && d.at is timestamp && d.at <= request.time && request.time < d.at + duration.value(1, 'h')
+          && d.start is string && d.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.days is list && d.days.size() == 7
+          && counts(d.days[0]) && counts(d.days[1]) && counts(d.days[2]) && counts(d.days[3])
+          && counts(d.days[4]) && counts(d.days[5]) && counts(d.days[6]);
+      }
+      allow get: if request.auth != null && approvedExtern() && snapshot(resource.data);
     }
 
     // 6. SURVEY RESPONSES (one document per employee, keyed by the LINE user id)

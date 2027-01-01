@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>MLP Time Attendance v4.03</title>
+    <title>MLP Time Attendance v4.09</title>
     <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -358,6 +358,7 @@
         .xs-pick-h { font-size: 0.82rem; color: #5a6478; margin-bottom: 8px; }
         .xs-pick-h b { color: #1c2333; }
         .xs-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .xs-c:has(> .xs-count) { flex-direction: column; }
         .xs-c { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 8px 2px; border: 1.5px solid #c9d0de; background: #fff;
             color: #1c2333; border-radius: 9px; font-weight: 800; font-size: 0.9rem; font-family: inherit; }
         .xs-c.on { background: #1f56d8; color: #fff; border-color: #1f56d8; }
@@ -377,6 +378,14 @@
         .xs-err { grid-column: 1 / -1; font-size: 0.78rem; color: #b32020; font-weight: 700; }
         .xs-err:empty { display: none; }
         .xs-hint { font-size: 0.75rem; color: #5a6478; margin-top: 2px; }
+        /* Tentative shifts stay on the roster until edited. */
+        .xs-d.xs-maybe, .xs-pick.xs-maybe, .xs-pill.xs-maybe { color:#804509; background:#fff6e5; border:1px dashed #c07c27; }
+        .xs-head { flex-wrap:wrap }
+        .xs-actions { display:flex; gap:8px }
+        @media(max-width:360px){ .xs-wk{gap:2px} .xs-d .xs-t{font-size:9px} }
+        .xs-tip { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #eef3ff; color: #1c3d8f; font-size: 0.8rem; line-height: 1.45; text-align: left; }
+        .xs-tip .xs-ico { margin-top: 2px; vertical-align: 0; }
+        .xs-tip b { color: #12307a; }
         .xs-btn:disabled { opacity: .6; }
         .xs-dept { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
         .xs-off-chip { border-color: #5d6577 !important; color: #5d6577 !important; }
@@ -1155,6 +1164,23 @@
 
         .k70-sheet .k70-sheet-btn:disabled { opacity: 0.75; }
 
+        .k70-ask.swal2-popup { width: calc(100% - 24px) !important; max-width: 440px; border-radius: 22px !important; }
+
+        .k70-ask.swal2-popup::before { display: none; }
+
+        .k70-ask .swal2-input-label { margin: 14px 0 6px; justify-content: flex-start; font-weight: 700; font-size: 0.92rem; color: #0f172a; }
+
+        .k70-ask .swal2-input { width: 100%; height: 54px; margin: 0; border-radius: 12px; font-size: 1.3rem; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+
+        .k70-ask-note { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #fff7e6; color: #7a4b00; font-size: 0.85rem; }
+
+        .k70-ask-ok { margin-top: 8px; color: #146c43; font-size: 0.88rem; font-weight: 700; }
+
+        .shift-task { background:#eef7f6; color:#174b48; border:1px solid #bfdfda; border-radius:12px; padding:10px 12px; margin:8px 0 0; overflow-wrap:anywhere; font-size:.91rem; }
+        .shift-task legend { float:none; font-size:1rem; font-weight:bold; margin:0; }
+        .shift-task small { font-weight:400; color:#526877; }
+        .shift-task label { padding:6px 0; cursor:pointer; }
+        .shift-task input[type=radio] { accent-color:#0f766e; }
         .k70-sum { border: 1px solid #e2e8f0; border-radius: 12px; padding: 4px 12px; }
 
         .k70-sum div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
@@ -1194,8 +1220,8 @@
 
             <form onsubmit="handleRegister(event)" style="text-align: left;">
                 <label class="small text-muted fw-bold ms-1">เบอร์โทรศัพท์</label>
-                <input type="tel" id="userPhone" class="form-control" placeholder="08xxxxxxxx" pattern="[0-9]{9,10}"
-                    required>
+                <input type="tel" id="userPhone" class="form-control" placeholder="08xxxxxxxx" autocomplete="tel"
+                    pattern="[\s\-]*0([\s\-]*[0-9]){8,9}[\s\-]*" title="เบอร์ไทยขึ้นต้นด้วย 0 จำนวน 9 ถึง 10 หลัก" required>
 
                 <label class="small text-muted fw-bold ms-1">ชื่อ-นามสกุล (ภาษาไทย)</label>
                 <input type="text" id="fullName" class="form-control" placeholder="ไม่ต้องระบุคำนำหน้า (นาย/นาง/นางสาว)"
@@ -1248,7 +1274,7 @@
                 <div class="dashboard-identity">
                     <div class="dashboard-title-row">
                         <h2 id="showName" class="text-truncate">User</h2>
-                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.03</span>
+                        <span class="badge bg-secondary opacity-50 app-version-badge">v4.09</span>
                     </div>
                     <!-- .dashboard-identity stacks its children, so the id and the reload
                          icon have to share one flex item to stay on the same line -->
@@ -1321,6 +1347,7 @@
 
                 <!-- K70: CAFE sales before clock-out (static markup so a reload of the
                      status does not wipe what was typed) -->
+                <div id="pendingTasks" hidden class="text-start mb-2 small"></div>
                 <div id="cafeSalesCard" class="cafe-sales hidden">
                     <div class="cafe-sales-head">
                         <span id="cafeSalesTitle"><i class="bi bi-cash-coin me-1"></i> ยอดขายก่อนออกงาน · CAFE</span>
@@ -1763,9 +1790,12 @@
         import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
         import { isExternDept, addDays, next7, missingCount, stampFor, accountStartMs, pendingLeaveRanges, shortShift, icon, stateIcon, dayAria,
             QUICK_SHIFTS, choiceLabel, sameChoice, validTimes, applyChoice, pruneDrafts, draftGroups,
-            EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.03';
+            revision, EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.07';
+        import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
+        import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
+        import { COUNTS_ENABLED, externTeam, MAX_AGE, readCounts, countText } from './shift-counts.js?v=4';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
+        import { runTransaction, getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
         import { getAuth, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
@@ -2137,7 +2167,13 @@
         window.handleRegister = async (event) => {
             event.preventDefault();
 
-            const empId = document.getElementById('userPhone').value;
+            // v4.05: the number goes to phone as well. empId keeps it too, other pages read it there
+            const phone = cleanPhone(document.getElementById('userPhone').value);
+            if (!phone) {
+                Swal.fire('ผิดพลาด', PHONE_HINT, 'error');
+                return;
+            }
+            const empId = phone;
             const fullName = document.getElementById('fullName').value;
             const department = document.getElementById('department').value;
 
@@ -2165,6 +2201,7 @@
                     pictureUrl: currentUser.pictureUrl || "",
                     displayName: currentUser.displayName || "",
                     empId: empId,
+                    phone: phone,
                     name: fullName,
                     dept: department,
                     status: 'Pending',
@@ -2193,7 +2230,9 @@
         // same rule colors.js uses to paint the CAFE department
         const isCafeUser = () => /CAFE|คาเฟ่/i.test((currentUser && currentUser.dept) || '');
         const K70_OUT_LABEL = '<i class="bi bi-box-arrow-right me-1"></i> ออกงาน (Clock Out)';
-        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null };
+        const k70 = { inAt: null, todayDoneMs: 0, hoursReady: false, unlockTimer: null, busy: false, saving: false, lastStamp: null, phoneDraft: '', inUnseen: null };
+        const PHONE_HINT = 'กรอกเบอร์ไทยขึ้นต้นด้วย 0 จำนวน 9 ถึง 10 หลัก';
+        const PHONE_SAVE_MS = 6000;          // longer than this and clock-in goes on without it
 
         // ---- CAFE sales (cash + transfer) entered before clock-out ----
         function parseBaht(raw) {
@@ -2624,10 +2663,10 @@
             if (m) {
                 const schedTime = new Date(now);
                 schedTime.setHours(parseInt(m[1]), parseInt(m[2]), 0, 0);
+                info.schedTime = schedTime.getTime();
                 // Grace period: 5 minutes
                 if (now > new Date(schedTime.getTime() + 5 * 60000)) {
                     info.late = true;
-                    info.schedTime = schedTime.getTime();
                     info.start = m[0];
                     info.delayMin = Math.round((now - schedTime) / 60000);
                 }
@@ -2645,19 +2684,25 @@
 
         async function writeAttendance(type, pos, info, reason) {
             let isLate = false, delayMin = 0, lateReason = '';
-            if (type === 'เข้างาน' && info.late) {
+            const taskGraceMs = type === 'เข้างาน' ? taskGrace(info) : 0;
+            // The sheet may have opened on time and stayed open past the late threshold.
+            const delayMs = Date.now() - (info.graceMs || 0) - taskGraceMs - info.schedTime;
+            if (type === 'เข้างาน' && (info.late || (info.readingTasks && delayMs > 5 * 60000))) {
                 isLate = true;
-                delayMin = Math.round((Date.now() - info.schedTime) / 60000);
-                lateReason = String(reason || '').trim();
+                delayMin = Math.round(delayMs / 60000);
+                lateReason = typeof reason === 'string' ? reason.trim() : '';
             }
             const { lat, lng } = pos;
-            await addDoc(collection(db, "attendance"), {
+            return addDoc(collection(db, "attendance"), {
                 userId: currentUser.lineUserId, lineUserId: currentUser.lineUserId, pictureUrl: currentUser.pictureUrl, name: currentUser.name, empId: currentUser.empId, dept: currentUser.dept,
                 type: type, timestamp: serverTimestamp(),
                 location: { lat, lng }, mapUrl: `http://maps.google.com/?q=${lat},${lng}`, userAgent: navigator.userAgent,
                 isLate: isLate,
                 lateReason: lateReason,
-                delayMin: delayMin
+                delayMin: delayMin,
+                ...(taskGraceMs > 0 && { taskGraceMs }),
+                // v4.05: the admin page takes this off the lateness too (phone.js)
+                ...(type === 'เข้างาน' && info.graceMs > 0 && { phoneGraceMs: info.graceMs })
             });
         }
 
@@ -2675,12 +2720,119 @@
             ok.setAttribute('aria-busy', on ? 'true' : 'false');
         }
 
+        // ---- v4.05: ask for a missing phone number before clock-in ----
+        // Offline, updateDoc never settles, so the wait has an end. A save that lands later still counts.
+        async function savePhone(phone) {
+            const user = currentUser;
+            const save = updateDoc(doc(db, 'users', user.lineUserId), { phone }).then(() => { user.phone = phone; return true; });
+            save.catch(() => {});
+            let timer;
+            const tooSlow = new Promise(resolve => { timer = setTimeout(() => resolve(false), PHONE_SAVE_MS); });
+            try {
+                return await Promise.race([save, tooSlow]);
+            } catch (e) {
+                console.error('phone not saved', e?.code || e);
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        // -> null when the person cancels, else { saved }. A number is needed to go on, but a
+        // failed save is our problem: they clock in anyway and are asked again next time.
+        async function askPhone() {
+            const suggested = k70.phoneDraft || suggestPhone(currentUser);
+            const res = await Swal.fire({
+                title: 'ขอเบอร์โทรก่อนเข้างาน',
+                html: `<div>ใช้ให้ร้านติดต่อคุณเรื่องงาน กรอกครั้งเดียว ครั้งต่อไปไม่ถามอีก</div>${suggested
+                    ? '<div class="k70-ask-note">เบอร์นี้มาจากที่คุณเคยกรอก ตรวจให้ถูกก่อน ถ้าเปลี่ยนเบอร์แล้วแก้ได้เลย</div>' : ''}`,
+                input: 'tel',
+                inputLabel: 'เบอร์โทรศัพท์',
+                inputPlaceholder: '08x-xxx-xxxx',
+                inputValue: suggested,
+                inputAttributes: { autocomplete: 'tel', maxlength: '20' },
+                inputAutoFocus: !suggested,
+                inputValidator: (v) => { if (!cleanPhone(v)) return PHONE_HINT; },
+                buttonsStyling: false,
+                customClass: {
+                    popup: 'k70-sheet k70-ask',
+                    confirmButton: 'k70-sheet-btn k70-sheet-confirm is-in',
+                    cancelButton: 'k70-sheet-btn k70-sheet-cancel'
+                },
+                showCancelButton: true,
+                confirmButtonText: suggested ? 'ยืนยันเบอร์นี้ แล้วไปต่อ' : 'บันทึกเบอร์ แล้วไปต่อ',
+                cancelButtonText: 'ยกเลิก',
+                allowOutsideClick: false,
+                allowEscapeKey: () => !k70.saving,
+                preConfirm: async (v) => {
+                    if (k70.saving) return false;
+                    k70.saving = true;
+                    setSheetSaving(true);
+                    try {
+                        k70.phoneDraft = cleanPhone(v);
+                        return { saved: await savePhone(k70.phoneDraft) };
+                    } finally {
+                        k70.saving = false;
+                    }
+                }
+            });
+            return res.isConfirmed ? res.value : null;
+        }
+
         // --- 🟢 CORE LOGIC: Record Time ---
         // A bottom sheet shows what is about to be saved; the save runs inside the sheet
         // (preConfirm) so it can say "กำลังบันทึก..." and a second tap cannot file twice.
+        function loadTasks() {
+            return optionalTaskIO(async () => {
+                const user = doc(db, 'users', currentUser.lineUserId);
+                const defs = (await getDocFromServer(user)).data()?.personalTasks;
+                if (!Object.values(defs || {}).some(t => t.active)) return [];
+                const cycles = collection(user, 'taskCycles');
+                const today = taskDay();
+                const snapshots = await Promise.all([
+                    getDocsFromServer(query(cycles, where('day', '>=', monday(today)))),
+                    getDocsFromServer(query(cycles, where('done', '==', false)))
+                ]);
+                return dueTasks(defs, snapshots.flatMap(s => s.docs.map(d => d.data())), today);
+            });
+        }
+
+        // Only manual punches write events. Auto checkout leaves the ack open.
+        // Never retry an attendance write because a separate task write failed.
+        function saveTasks(last, tasks) {
+            return optionalTaskIO(async () => {
+                const batch = writeBatch(db);
+                for (const {id, day, title, result = 'ack', reason = ''} of tasks) {
+                    const ref = doc(db, 'users', currentUser.lineUserId, 'taskCycles', id + '_' + day);
+                    batch.set(ref, {
+                        id, day, last, done: result === 'done', dates: arrayUnion(taskDay()),
+                        history: { [last]: { at: serverTimestamp(), result, reason, title } }
+                    }, {merge: true});
+                }
+                await batch.commit();
+                return true;
+            }, 6000);
+        }
+
+        let pendingRevision = 0;
+        async function renderPending(open) {
+            const revision = ++pendingRevision;
+            const box = document.getElementById('pendingTasks');
+            box.hidden = true;
+            if (!open) return;
+            const tasks = await loadTasks();
+            if (revision !== pendingRevision || !tasks?.length) return;
+            box.innerHTML = '<b>งานรอยืนยันตอนออกงาน</b>' + taskCards(tasks, false, escHtml);
+            box.hidden = false;
+        }
+
+
         window.recordTime = async (type) => {
             if (k70.busy) return;
             const isOut = type === 'ออกงาน';
+            // Clocked in a moment ago and the page has not read it back yet, so the old button is
+            // still there: a second press reads again instead of filing a second row
+            if (!isOut && k70.inUnseen) { loadHistory(); return; }
             const cafe = isOut && isCafeUser();
             const sales = cafe ? readCafeSales(true) : null;
             if (cafe && !sales) {
@@ -2690,12 +2842,28 @@
             }
             k70.busy = true;
             try {
+                // The stamp stays the server's time of the save. Time spent in the phone popup
+                // must not make anyone late, so lateness is judged as if it had not been there.
+                let phoneAsk = null, graceMs = 0;
+                if (!isOut && needsPhone(currentUser)) {
+                    const pressed = Date.now();
+                    phoneAsk = await askPhone();
+                    if (!phoneAsk) return;
+                    graceMs = Math.min(Date.now() - pressed, PHONE_GRACE_MS);
+                }
                 const opened = new Date();
                 let info = { shiftText: '', late: false };
                 if (!isOut) {
-                    try { info = await getShiftInfo(opened); } catch (e) { console.error('shift lookup failed', e); }
+                    try { info = await getShiftInfo(new Date(opened.getTime() - graceMs)); } catch (e) { console.error('shift lookup failed', e); }
+                    info.graceMs = graceMs;
                 }
 
+                // Include the task lookup even on failure, but only deduct reading
+                // time when the confirmation actually includes an assignment.
+                const taskStart = Date.now();
+                const tasks = await loadTasks();
+                const loadedAt = Date.now();
+                let taskWarning = tasks === null ? 'โหลดงานไม่ได้ ลงเวลาได้ตามปกติ' : '';
                 const rows = [];
                 if (isOut) {
                     if (k70.inAt) rows.push(['เข้างาน', fmtHM(k70.inAt)]);
@@ -2707,7 +2875,12 @@
                     rows.push(['ออกงานได้ตั้งแต่', fmtHM(new Date(opened.getTime() + 3600e3))]);
                 }
                 let html = `<div class="k70-sum">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+                if (taskWarning) html += '<div class="small text-muted mt-2">' + taskWarning + '</div>';
+                if (tasks?.length) html += '<div class="mt-3 fw-bold">งานเฉพาะบุคคล</div>' + taskCards(tasks, isOut, escHtml);
                 if (sales) html += moneyBox(sales, 'ยอดรวม');
+                if (phoneAsk) html += phoneAsk.saved
+                    ? '<div class="k70-ask-ok"><i class="bi bi-check-circle-fill me-1"></i> บันทึกเบอร์แล้ว</div>'
+                    : '<div class="k70-ask-note">ยังบันทึกเบอร์ไม่ได้ เข้างานต่อได้เลย ครั้งหน้าระบบจะถามใหม่</div>';
                 if (info.late) html += `<div class="text-danger fw-bold small mt-2"><i class="bi bi-exclamation-triangle-fill me-1"></i> มาสายกว่ากำหนด ${info.delayMin} นาที (เวรเริ่ม ${info.start} น.)</div>`;
 
                 const params = {
@@ -2721,25 +2894,46 @@
                         cancelButton: 'k70-sheet-btn k70-sheet-cancel'
                     },
                     showCancelButton: true,
-                    confirmButtonText: isOut ? '<i class="bi bi-box-arrow-right me-1"></i> ยืนยันออกงาน' : '<i class="bi bi-geo-alt-fill me-1"></i> ยืนยันเข้างาน',
+                    confirmButtonText: isOut ? '<i class="bi bi-box-arrow-right me-1"></i> ยืนยันออกงาน' : '<i class="bi bi-geo-alt-fill me-1"></i> ' + (tasks?.length ? 'รับทราบและเข้างาน' : 'ยืนยันเข้างาน'),
+                    didOpen: popup => {
+                        popup.addEventListener('change', e => {
+                            if (!e.target.name?.startsWith('outcome')) return;
+                            const reason = e.target.closest('fieldset').querySelector('[id^=why]');
+                            reason.hidden = e.target.value !== 'pending';
+                            if (!reason.hidden) reason.focus();
+                        });
+                    },
                     cancelButtonText: 'ยกเลิก',
                     allowOutsideClick: () => !k70.saving,
                     allowEscapeKey: () => !k70.saving,
                     preConfirm: async (value) => {
                         if (k70.saving) return false;
+                        let answers = tasks;
+                        if (isOut && tasks?.length) {
+                            try { answers = readResults(Swal.getPopup(), tasks); }
+                            catch (e) { Swal.showValidationMessage(e.message); return false; }
+                        }
+                        if (!isOut) {
+                            info.readingTasks = !!tasks?.length;
+                            info.taskGraceMs = taskGrace({ taskGraceMs: (info.readingTasks ? Date.now() : loadedAt) - taskStart });
+                        }
                         k70.saving = true;
                         setSheetSaving(true);
                         try {
                             const pos = await getPosition();
                             if (cafe) await writeCafeSales(sales);
-                            await writeAttendance(type, pos, info, value);
+                            const saved = await writeAttendance(type, pos, info, value);
                             k70.lastStamp = new Date();
+                            k70.inUnseen = isOut ? null : saved.id;
                             if (cafe) markSalesOut();
+                            if (answers?.length && !await saveTasks(saved.id, answers)) {
+                                taskWarning = 'ลงเวลาแล้ว แต่ยังยืนยันการบันทึกงานไม่ได้ กรุณาแจ้งผู้ดูแล';
+                            }
                             return true;
                         } catch (e) {
                             console.error('record time failed', e);
                             setSheetSaving(false);
-                            Swal.showValidationMessage(e.message || 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง');
+                            Swal.showValidationMessage(escHtml(e.message || 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง'));
                             return false;
                         } finally {
                             k70.saving = false;
@@ -2778,8 +2972,8 @@
                 }
 
                 const task = isOut ? currentUser.taskClockOut : currentUser.taskClockIn;
-                let doneHtml = '';
-                if (task) doneHtml += `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mb-3 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> ${isOut ? 'งานที่ต้องทำก่อนกลับ:' : 'งานที่ต้องทำ:'}</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${task}</div></div>`;
+                let doneHtml = taskWarning ? '<div class="alert alert-warning">' + taskWarning + '</div>' : '';
+                if (task) doneHtml += `<div class="p-3 bg-warning bg-opacity-10 border border-warning rounded-3 mb-3 text-start"><div class="fw-bold text-dark"><i class="bi bi-bell-fill text-warning me-2"></i> ${isOut ? 'งานที่ต้องทำก่อนกลับ:' : 'งานที่ต้องทำ:'}</div><div class="mt-1 text-danger fw-bold" style="font-size:1.1rem;">${escHtml(task)}</div></div>`;
                 doneHtml += `<div class="text-muted small">${isOut ? 'เวลาออกงาน' : 'เวลาเข้างาน'}</div><div class="k70-done-time">${fmtHM(at)}</div>`;
                 if (isOut) {
                     if (totalMs) doneHtml += `<div class="text-muted small">รวมวันนี้ ${fmtDur(totalMs)}</div>`;
@@ -2789,7 +2983,7 @@
                     doneHtml += `<div class="text-muted small">ออกงานได้ตั้งแต่ ${fmtHM(new Date(at.getTime() + 3600e3))}</div>`;
                 }
                 if (msgWarn) doneHtml += `<div class="alert alert-warning small text-start mt-3 mb-0">${msgWarn}</div>`;
-                const stay = !!(task || msgWarn); // something to read: do not close by itself
+                const stay = !!(task || msgWarn || taskWarning); // something to read: do not close by itself
                 Swal.fire({
                     icon: 'success',
                     title: isOut ? 'ออกงานเรียบร้อย' : 'เข้างานเรียบร้อย',
@@ -2847,8 +3041,10 @@
             pruneSalesLog();
             k70Reset();
             const today = summarizeToday(logs);
+            if (snap.docs.some(d => d.id === k70.inUnseen)) k70.inUnseen = null;
             k70.todayDoneMs = today.doneMs;
             k70.inAt = today.openIn;
+            renderPending(today.openIn);
 
             if (!hasSchedule) {
                 // BLOCK CLOCKING IF NO SHIFT TO WORK TODAY
@@ -3012,6 +3208,32 @@
         // shift, and one "ส่ง N วัน" button writes them. Nothing is saved before that button.
         const xs = { today: '', days: [], drafts: {}, sel: null, all: true, custom: false, cStart: '10:00', cEnd: '19:00', err: '', busy: false };
 
+        let countRequest = 0, countExpiry;
+        async function loadCounts() {
+            const request = ++countRequest;
+            clearTimeout(countExpiry);
+            xs.counts = null;
+            if (!COUNTS_ENABLED || !externTeam(currentUser.dept)) return;
+            try {
+                const snap = await getDocFromServer(doc(db, 'shiftTotals', 'extern'));
+                if (request !== countRequest || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+                const value = snap.data();
+                if (!readCounts(value, xs.today)) return;
+                xs.counts = value;
+                countExpiry = setTimeout(() => {
+                    xs.counts = null;
+                    document.querySelectorAll('#externStrip .xs-count').forEach(el => el.remove());
+                    document.querySelectorAll('#externStrip [aria-describedby^="xsCount"]').forEach(el => el.removeAttribute('aria-describedby'));
+                }, value.at.toMillis() + MAX_AGE - Date.now());
+                if (xs.sel && !xs.custom) {
+                    const active = document.activeElement;
+                    const index = [...document.querySelectorAll('#externStrip button, #externStrip input')].indexOf(active);
+                    drawExternStrip();
+                    if (index >= 0) document.querySelectorAll('#externStrip button, #externStrip input')[index]?.focus({ preventScroll: true });
+                }
+            } catch { /* the picker works without counts */ }
+        }
+
         async function renderExternStrip(todayStr) {
             const box = document.getElementById('externStrip');
             if (!box) return;
@@ -3031,12 +3253,15 @@
                     pending = pendingLeaveRanges(lv.docs.map(d => d.data()));
                 } catch (err) { console.error('Pending leave lookup failed:', err); }
                 xs.today = todayStr;
+                if (!xs.busy) loadCounts();
+                xs.saved = byDate; xs.editing = false; xs.change = null;
                 xs.days = next7(todayStr, byDate, pending);
                 // a choice made on the page is dropped once that day is no longer missing
                 xs.drafts = pruneDrafts(xs.days, xs.drafts);
-                if (xs.sel && !xs.days.some(d => d.date === xs.sel && d.state === 'miss')) xs.sel = null;
+                if (xs.sel && !xs.days.some(d => d.date === xs.sel && (d.state === 'miss' || d.unsure))) xs.sel = null;
                 drawExternStrip();
                 box.classList.remove('hidden');
+                return true;
             } catch (err) {
                 // the strip is extra - if it cannot load, clocking in and out still work as before
                 console.error('Extern strip failed:', err);
@@ -3048,6 +3273,7 @@
             const box = document.getElementById('externStrip');
             if (!box) return;
             const days = xs.days;
+            const uncertain = days.filter(d => d.unsure);
             const missing = missingCount(days);                       // nothing in the roster yet
             const drafted = Object.keys(xs.drafts).length;            // picked here, not sent yet
             const undone = missing - drafted;
@@ -3056,28 +3282,35 @@
                 const state = d.state === 'ok' ? (d.late ? 'xs-late' : 'xs-ok') : d.state === 'miss' ? (draft ? 'xs-draft' : 'xs-miss') : d.state === 'pending' ? 'xs-pend' : 'xs-off';
                 const cls = `xs-d ${state}${d.isToday ? ' xs-today' : ''}${d.date === xs.sel ? ' xs-sel' : ''}`;
                 const head = `<span aria-hidden="true">${d.dow}</span><b aria-hidden="true">${d.dom}</b>`;
+                if (d.unsure) return `<li><button type="button" class="${cls} xs-maybe" data-date="${d.date}" aria-pressed="${d.date === xs.sel}" aria-label="${dayAria(d)} ยืนยันหรือแก้" onclick="externPickDay('${d.date}')">${head}🤔<span class="xs-t">${d.label}</span></button></li>`;
                 if (d.state !== 'miss') return `<li><div class="${cls}" role="img" aria-label="${dayAria(d)}">${head}${icon(stateIcon(d))}${d.label ? `<span class="xs-t" aria-hidden="true">${d.label}</span>` : ''}</div></li>`;
                 const label = draft ? `${d.dow} ${d.dom} เลือกแล้ว ยังไม่ส่ง ${choiceLabel(draft)} แตะเพื่อแก้` : `${dayAria(d)} แตะเพื่อเลือกกะ`;
-                const body = draft ? `${icon(draft.off ? 'cup' : 'check')}${draft.off ? '' : `<span class="xs-t" aria-hidden="true">${choiceLabel(draft)}</span>`}` : icon('plus');
+                const body = draft ? `${draft.unsure ? '🤔' : icon(draft.off ? 'cup' : 'check')}${draft.off ? '' : `<span class="xs-t" aria-hidden="true">${choiceLabel(draft)}</span>`}` : icon('plus');
                 return `<li><button type="button" class="${cls}" data-date="${d.date}" aria-pressed="${d.date === xs.sel}" aria-label="${label}" onclick="externPickDay('${d.date}')">${head}${body}</button></li>`;
             }).join('');
 
             let picker = '';
             const selDay = days.find(d => d.date === xs.sel);
-            if (selDay) {
-                const cur = xs.drafts[xs.sel];
-                const chips = QUICK_SHIFTS.map(([a, b]) => {
+            if (selDay?.unsure && !xs.editing) {
+                picker = `<div class="xs-pick xs-maybe"><b>${selDay.dow}. ${selDay.dom} · ${selDay.label}</b> 🤔 ยังไม่แน่ใจ
+                    <div class="xs-actions"><button class="xs-btn xs-btn-pri" onclick="externRevise()">✓ ยืนยัน</button>
+                    <button class="xs-btn xs-btn-line" onclick="externEdit()">✎ แก้</button></div></div>`;
+            } else if (selDay) {
+                const cur = xs.editing ? xs.change : xs.drafts[xs.sel];
+                const summary = readCounts(xs.counts, xs.sel);
+                const chips = QUICK_SHIFTS.map(([a, b], i) => {
                     const c = { start: a, end: b };
-                    return `<button type="button" class="xs-c${sameChoice(cur, c) ? ' on' : ''}" aria-pressed="${sameChoice(cur, c)}" aria-label="กะ ${a} ถึง ${b}" onclick="externChoose('${a}', '${b}')">${choiceLabel(c)}</button>`;
+                    return `<button type="button" class="xs-c${sameChoice(cur, c) ? ' on' : ''}" aria-pressed="${sameChoice(cur, c)}" aria-label="กะ ${a} ถึง ${b}" ${summary ? `aria-describedby="xsCount${i}"` : ''} onclick="externChoose('${a}', '${b}')">${choiceLabel(c)}${summary ? `<small class="xs-count" id="xsCount${i}" title="จำนวนคนที่ลงแล้ว">👥 ${countText(summary.counts[i])}</small>` : ''}</button>`;
                 }).join('') + `<button type="button" class="xs-c${cur?.off ? ' on' : ''}" aria-pressed="${!!cur?.off}" aria-label="วันหยุด" onclick="externChoose()">${icon('cup')} หยุด</button>`;
                 picker = `
                     <div class="xs-pick" id="xsPick" role="group" aria-label="เลือกกะ ${selDay.dow} ${selDay.dom}">
-                        <div class="xs-pick-h"><b>${selDay.dow}. ${selDay.dom}</b> เลือกกะ</div>
+                        <div class="xs-pick-h"><b>${selDay.dow}. ${selDay.dom}</b> เลือกกะ${summary ? `<small class="xs-count"> · 👥 ลงแล้ว ${summary.time} น.</small>` : ''}</div>
                         <div class="xs-g3">${chips}</div>
-                        ${missing > 1 ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsAll" ${xs.all ? 'checked' : ''} onchange="externSetAll(this.checked)"><span class="xs-sw" aria-hidden="true"></span><span>ใช้กะนี้กับวันที่ขาดทั้งหมด (${missing} วัน)</span></label>` : ''}
+                        ${cur && !cur.off ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsUnsure" ${cur.unsure ? 'checked' : ''} onchange="externUnsure(this.checked)"><span class="xs-sw" aria-hidden="true"></span>🤔 ยังไม่แน่ใจ</label>` : ''}
+                        ${!xs.editing && missing > 1 ? `<label class="xs-tog"><input type="checkbox" role="switch" id="xsAll" ${xs.all ? 'checked' : ''} onchange="externSetAll(this.checked)"><span class="xs-sw" aria-hidden="true"></span><span>ใช้กะนี้กับวันที่ขาดทั้งหมด (${missing} วัน)</span></label>` : ''}
                         <div class="xs-pick-foot">
                             <button type="button" class="xs-link" aria-expanded="${xs.custom}" aria-controls="xsCustom" onclick="externToggleCustom()">${icon('pencil', 16)} เวลาอื่น</button>
-                            ${cur ? `<button type="button" class="xs-link" onclick="externClearDay()">ไม่ส่งวันนี้</button>` : ''}
+                            ${cur && !xs.editing ? `<button type="button" class="xs-link" onclick="externClearDay()">ไม่ส่งวันนี้</button>` : ''}
                         </div>
                         ${xs.custom ? `<div class="xs-custom" id="xsCustom">
                             <label>เริ่ม<input type="time" id="xsStart" value="${xs.cStart}" oninput="externCustomInput()"></label>
@@ -3089,19 +3322,21 @@
             }
 
             let action = '';
-            if (drafted) action = `
+            if (xs.editing) action = `<button class="xs-btn xs-btn-pri" onclick="externRevise(true)" ${!xs.change || xs.busy ? 'disabled' : ''}>บันทึกการแก้ไข</button>`;
+            else if (drafted) action = `
                     ${selDay ? '' : `<div class="xs-hint">ขอบน้ำเงิน = เลือกแล้ว ยังไม่ส่ง · แตะวันเพื่อแก้</div>`}
                     <button type="button" class="xs-btn xs-btn-pri" id="xsSend" ${xs.busy ? 'disabled' : ''} onclick="externSendDrafts()">${xs.busy
                         ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> กำลังส่ง...' : `${icon('check')} ส่ง ${drafted} วัน`}</button>`;
             else if (missing && !selDay) action = `<button type="button" class="xs-btn xs-btn-pri" onclick="externPickDay('${days.find(d => d.state === 'miss').date}', true)">${icon('plus')} ส่งเวร ${missing} วัน</button>`;
 
             box.innerHTML = `
-                    <div class="xs-head"><span>7 วันข้างหน้า</span>${undone > 0 ? `<span class="xs-pill xs-pill-miss" role="img" aria-label="ยังไม่ส่ง ${undone} วัน">${icon('plus')} ${undone}</span>` : ''}${drafted
+                    <div class="xs-head"><span>7 วันข้างหน้า</span>${uncertain.length ? `<span class="xs-pill xs-maybe" title="ยังไม่แน่ใจ">🤔 ${uncertain.length}</span>` : ''}<button class="xs-link" aria-label="ข้อมูลการส่งเวร" onclick="externInfo()">ⓘ</button>${undone > 0 ? `<span class="xs-pill xs-pill-miss" role="img" aria-label="ยังไม่ส่ง ${undone} วัน">${icon('plus')} ${undone}</span>` : ''}${drafted
                         ? `<span class="xs-pill xs-pill-draft" role="img" aria-label="เลือกแล้ว ยังไม่ส่ง ${drafted} วัน">${icon('pencil')} ${drafted}</span>` : ''}${!missing
                         ? `<span class="xs-pill xs-pill-ok" role="img" aria-label="ส่งครบแล้ว">${icon('check')}</span>` : ''}</div>
                     <ul class="xs-wk">${cells}</ul>
                     ${picker}
                     <div class="xs-due" title="เวรของสัปดาห์ถัดไป (จ. - อา.) ส่งภายในวันศุกร์ 20:00 น. ส่งหลังจากนั้นยังลงเวลาได้ แต่ติดป้ายส่งช้า">${icon('clock')}<span>เวรสัปดาห์หน้า ส่งภายใน <b>${DEADLINE_LABEL}</b></span></div>
+                    ${uncertain.length || Object.values(xs.drafts).some(c => c.unsure) ? '<div class="xs-tip">ยืนยันภายใน 18:00 น. ของวันก่อนเข้าเวร</div>' : ''}
                     ${action}
                     <div class="xs-legend" aria-hidden="true"><span>${icon('check')} ส่งแล้ว</span><span>${icon('plus')} ยังไม่ส่ง</span><span>${icon('cup')} หยุด/ลา</span>${days.some(d => d.state === 'pending') ? `<span>${icon('hourglass')} รออนุมัติลา</span>` : ''}<span>${icon('clock')} ส่งช้า</span></div>`;
         }
@@ -3110,6 +3345,7 @@
         // Tap a day that has nothing handed in: the picker opens under the strip. Tap it again to close.
         window.externPickDay = (date, keepOpen) => {
             if (xs.busy) return;
+            xs.editing = false; xs.change = null;
             if (xs.sel === date && !keepOpen) xs.sel = null;
             else {
                 xs.sel = date;
@@ -3119,17 +3355,53 @@
                 xs.custom = false; xs.err = '';
             }
             drawExternStrip();
-            if (xs.sel) { xsFocus('.xs-c'); if (keepOpen) document.getElementById('externStrip').scrollIntoView({ block: 'nearest' }); }
+            if (xs.sel) { xsFocus(xs.saved[date]?.unsure ? '.xs-actions button' : '.xs-c'); if (keepOpen) document.getElementById('externStrip').scrollIntoView({ block: 'nearest' }); }
             else xsFocus(`button[data-date="${date}"]`);
+        };
+        window.externInfo = () => Swal.fire('🤔 ยังไม่แน่ใจ', (COUNTS_ENABLED ? '👥 นับกะตรงเวลาในแผนก รวมกะที่ยังไม่แน่ใจและของตัวเอง ณ เวลาที่แสดง ยอดอาจเปลี่ยนได้เมื่อแอดมินโหลดตารางอีกครั้ง · ' : '') + 'เลือกกะก่อนแล้วเปิดสวิตช์ ส่งแล้วนับว่าส่งเวร แก้ทีหลังได้โดยไม่เปลี่ยนเวลาส่งครั้งแรก ยืนยันภายใน 18:00 น. ของวันก่อนเข้าเวร หากยังไม่ยืนยัน กะเดิมยังอยู่ ลงเวลาได้ตามปกติ', 'info');
+        window.externEdit = () => {
+            if (xs.busy) return;
+            xs.editing = true; xs.change = null; xs.custom = false;
+            drawExternStrip(); xsFocus('.xs-c');
+        };
+        window.externRevise = async (edit = false) => {
+            if (xs.busy || !xs.sel || (edit && !xs.change)) return;
+            const shown = xs.saved[xs.sel], choice = edit ? xs.change : null;
+            const ref = doc(db, 'schedules', currentUser.lineUserId + '_' + xs.sel);
+            xs.busy = true;
+            try {
+                await runTransaction(db, async tx => {
+                    const patch = revision((await tx.get(ref)).data(), shown, choice, Date.now());
+                    if (choice) patch.editedAt = serverTimestamp();
+                    tx.update(ref, patch);
+                });
+                xs.sel = null;
+                loadSchedule(); loadHistory();
+            } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message, 'error'); }
+            finally { xs.busy = false; await renderExternStrip(xs.today); }
+        };
+        window.externUnsure = on => {
+            const cur = xs.editing ? xs.change : xs.drafts[xs.sel];
+            if (xs.busy || !cur || cur.off) { drawExternStrip(); return; }
+            if (xs.editing) xs.change = { ...cur, unsure: on };
+            else {
+                for (const [date, choice] of Object.entries(xs.drafts)) {
+                    if (date === xs.sel || (xs.all && sameChoice(choice, cur))) xs.drafts[date] = { ...choice, unsure: on };
+                }
+            }
+            drawExternStrip(); xsFocus('#xsUnsure');
         };
         window.externSetAll = (on) => { xs.all = !!on; };
         // a shift chip (start, end) or "หยุด" (no arguments)
         window.externChoose = (start, end) => {
             if (!xs.sel || xs.busy) return;
-            xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, start ? { start, end } : { off: true }, xs.all && missingCount(xs.days) > 1);
-            xs.sel = null; xs.custom = false; xs.err = '';
+            const old = xs.editing ? xs.change : xs.drafts[xs.sel];
+            const choice = start ? { start, end, unsure: !!old?.unsure } : { off: true };
+            if (xs.editing) xs.change = choice;
+            else xs.drafts = applyChoice(xs.days, xs.drafts, xs.sel, choice, xs.all);
+            xs.custom = false; xs.err = '';
             drawExternStrip();
-            xsFocus('#xsSend');
+            xsFocus('.xs-c.on');
         };
         window.externToggleCustom = () => { xs.custom = !xs.custom; xs.err = ''; drawExternStrip(); xsFocus(xs.custom ? '#xsStart' : '.xs-link'); };
         window.externCustomInput = () => { xs.cStart = document.getElementById('xsStart').value; xs.cEnd = document.getElementById('xsEnd').value; };
@@ -3148,14 +3420,14 @@
         // The one send button. Same documents as the "แจ้งเวร" form: neighbouring days with the
         // same shift go out as one notice (writeRequest), approved at once, late days marked.
         window.externSendDrafts = async () => {
-            if (xs.busy || !Object.keys(xs.drafts).length) return;
+            if (xs.busy || xs.editing || !Object.keys(xs.drafts).length) return;
             xs.busy = true; xs.sel = null;
             drawExternStrip();
             let sent = 0, lateDays = 0, failed = null;
             try {
                 // read the roster again first: a day that got a shift meanwhile is never written over
                 const picked = Object.keys(xs.drafts).length;
-                await renderExternStrip(xs.today);
+                if (!await renderExternStrip(xs.today)) throw Error("โหลดเวรไม่สำเร็จ ลองส่งอีกครั้ง");
                 const groups = draftGroups(xs.drafts);
                 const skipped = picked - Object.keys(xs.drafts).length;
                 const sentAtMs = Date.now();   // one press = one submitBatch
@@ -3164,7 +3436,7 @@
                     const r = await writeRequest({
                         type: 'แจ้งเวลาปฏิบัติงาน', start: g.start, end: g.end, startTime: c.start || '', endTime: c.end || '',
                         finalReason: c.off ? '[แจ้งวันหยุด] (ไม่มีเหตุผลเพิ่มเติม)' : `[ลงเวร ${c.start} - ${c.end}] (ไม่มีเหตุผลเพิ่มเติม)`,
-                        attachLink: '', externOff: !!c.off, sentAtMs
+                        attachLink: '', externOff: !!c.off, unsure: !!c.unsure, sentAtMs
                     });
                     g.dates.forEach(d => delete xs.drafts[d]);
                     sent += g.dates.length; lateDays += r.lateDays;
@@ -3386,7 +3658,7 @@
         // The one place a request is written: the request form, the quick shift chips and the
         // Extern inline picker all end here. A work-schedule notice is approved at once and goes
         // straight onto the roster; anything else waits for the admin.
-        async function writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff, sentAtMs = Date.now() }) {
+        async function writeRequest({ type, start, end, startTime, endTime, finalReason, attachLink, externOff, unsure = false, sentAtMs = Date.now() }) {
             const isWorkSchedule = (type === 'แจ้งเวลาปฏิบัติงาน');
             const externUser = isExternDept(currentUser.dept);
             // Auto-Approve logic for Work Schedule
@@ -3416,7 +3688,7 @@
                 const startedMs = accountStartMs(currentUser);   // first 7 days of the account: nothing is late
 
                 while (c <= finish) {
-                    let ds = c.toLocaleDateString('sv');
+                    let ds = c.toISOString().slice(0, 10);
                     batchPromises.push(setDoc(doc(db, "schedules", `${currentUser.lineUserId}_${ds}`), {
                         userId: currentUser.lineUserId, name: currentUser.name, date: ds, shiftDetail: shiftDetail,
                         reason: finalReason, attachLink: attachLink || '', timestamp: serverTimestamp(),
@@ -3424,6 +3696,7 @@
                         // or - for a change - the marks it already had + editedAfterDeadline / editedAt
                         ...(externUser ? {
                             ...stampFor(ds, sentAtMs, onRoster[ds], startedMs),
+                            unsure: !externOff && unsure,
                             submittedAt: onRoster[ds]?.submittedAt || serverTimestamp(),
                             ...(onRoster[ds] ? { editedAt: serverTimestamp() } : {})
                         } : {})
@@ -3433,7 +3706,7 @@
                         if (!onRoster[ds] && st.lateSubmit) lateDays++;
                         if (onRoster[ds] && st.editedAfterDeadline) editedDays++;
                     }
-                    c.setDate(c.getDate() + 1);
+                    c.setUTCDate(c.getUTCDate() + 1);
                 }
                 await Promise.all(batchPromises);
             }

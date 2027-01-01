@@ -3,7 +3,7 @@
   "description": "Cloud Functions for the MLP in-out dashboard",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/cafe-report.test.js",
+    "test": "node --test test/cafe-report.test.js test/shift-clash.test.js",
     "report:dry-run": "node scripts/cafe-report-dry-run.js"
   },
   "engines": {

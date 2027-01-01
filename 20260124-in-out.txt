@@ -47,7 +47,7 @@
     <div id="loginPage" class="container d-flex justify-content-center align-items-center" style="height: 100vh;">
         <div class="card p-4 shadow-sm text-center" style="width: 400px;">
             <h3 class="mb-3">🏥 Admin Login</h3>
-            <input type="email" id="email" class="form-control mb-3" value="medlifeplus@gmail.com">
+            <input type="email" id="email" class="form-control mb-3" value="admin@example.com">
             <button onclick="sendLoginLink()" id="btnSend" class="btn btn-primary w-100">ส่งลิงก์เข้าอีเมล</button>
             <div id="loginMsg" class="mt-3 text-success small"></div>
         </div>
@@ -156,7 +156,7 @@
             messagingSenderId: "...",
             appId: "..."
         };
-        const ADMIN_EMAIL = "medlifeplus@gmail.com"; 
+        const ADMIN_EMAIL = "admin@example.com"; 
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);

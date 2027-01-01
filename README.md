@@ -802,6 +802,26 @@ npm run report:dry-run   # สร้าง dry-run-out/cafe-weekly-email.html + 
 
 ---
 
+## 🔔 แจ้งเมลเมื่อ Extern ส่งเวรซ้ำกัน (`shiftClashAlert`)
+
+เมื่อ Pharmacist Extern ส่งเวร (หรือแก้เวร) แล้วเวลา **ตรงกับ Extern อีกคนในวันเดียวกัน** (เวลาเริ่มและเลิกเท่ากัน) ระบบส่งเมลถึงเจ้าของร้านทันที
+
+- แจ้งอย่างเดียว: เวรยังถูกบันทึกตามปกติ ไม่ปฏิเสธการส่ง และไม่แก้ตารางเวร
+- นับเฉพาะ Extern ที่อนุมัติแล้วกับ Extern ด้วยกัน แผนกอื่น วันหยุด และใบลาไม่นับ
+- กดส่งทั้งสัปดาห์ครั้งเดียว ได้เมลฉบับเดียวรวมทุกวันที่ซ้ำ (จดวันที่แจ้งแล้วไว้ใน collection `shift_clash_alerts` ซึ่งฟังก์ชันเขียนเองเท่านั้น)
+- แอดมินแก้ตารางเวรเองไม่ทำให้เกิดเมล
+- ใช้ secret ชุดเดียวกับเมล CAFE ด้านบน (`CAFE_REPORT_FROM` / `CAFE_REPORT_TO` / `CAFE_REPORT_GMAIL_APP_PASSWORD`) ไม่ต้องตั้งเพิ่ม
+- เปลี่ยนเกณฑ์เป็น "เวลาทับกันบางส่วนก็แจ้ง": แก้ `CLASH_MODE` ใน `functions/shift-clash/detect.js` เป็น `'overlap'`
+
+```bash
+cd functions && npm test                          # ข้อมูลสมมติ ไม่ส่งเมล
+firebase deploy --only functions:shiftClashAlert  # ต้อง deploy เอง (workflow ขึ้นเฉพาะหน้าเว็บ)
+```
+
+ทดลองแบบไม่ส่งเมล: ใส่ `SHIFT_CLASH_DRY_RUN=true` ใน `functions/.env` แล้วดูจำนวนใน log
+
+---
+
 ## ⚙️ Tech Stack Summary
 
 ```

@@ -1,9 +1,14 @@
 import { getDeptCategoryColor, getDeptPastelColor } from './colors.js?v=4.00';
-import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.06';
+import { isExternDept, addDays, next7, missingCount, lateCount, editCount, keepStamp, pendingLeaveRanges, icon, dayAria, EXTERN_LABEL } from './extern-shift.js?v=4.07';
 import { placeCheck, fmtDistance, OFFSITE_RADIUS_M } from './site-distance.js?v=4.08';
+import { ddRosterPeople, ddRosterText } from './dd-roster.js?v=4.10';
+import { indexSales, cashStatus, clockedOut, withoutSale, reportRows, sumRows, reportCsv, fmtBaht, FLAGS, HEAD, LOAD_FAILED } from './cafe-cash.js?v=4.11';
+import { thaiDay, dayLabel, taskGrace } from './personal-tasks.js?v=4.06.1';
+import { callPhone, phoneGrace } from './phone.js?v=4.05';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { getFirestore, collection, query, where, getDocs, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { COUNTS_ENABLED, totals } from './shift-counts.js?v=4';
+import { getDocFromServer, runTransaction, serverTimestamp, getFirestore, collection, query, where, getDocs, getDocsFromServer, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 
 // --- 🔴 CONFIG (Public) ---
@@ -52,7 +57,7 @@ const Toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: 
 // --- 🔓 AUTH ---
 onAuthStateChanged(auth, async (user) => {
     if (user) {
-        // v4.09: an admin is an account with a document in Firestore /admins/{uid}. No
+        // v4.17: an admin is an account with a document in Firestore /admins/{uid}. No
         // e-mail address is written in this file any more (see ADMINS.md).
         let isAuthorized = false, checkFailed = false;
         try {
@@ -89,11 +94,16 @@ onAuthStateChanged(auth, async (user) => {
                 loadData();
             }, 60000); // Auto refresh every 1 min
         } else {
-            const uid = user.uid;
-            await signOut(auth);
             if (checkFailed) {
-                Swal.fire('ตรวจสิทธิ์ไม่สำเร็จ', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองเข้าสู่ระบบอีกครั้ง', 'warning');
+                // still signed in: a bad connection must not cost a new Google sign-in
+                const again = await Swal.fire({
+                    icon: 'warning', title: 'ตรวจสิทธิ์ไม่สำเร็จ', text: 'เชื่อมต่อฐานข้อมูลไม่ได้',
+                    confirmButtonText: 'ลองใหม่'
+                });
+                if (again.isConfirmed) location.reload();
             } else {
+                const uid = user.uid;
+                await signOut(auth);
                 // the uid is what the owner needs to add this account to the admin list
                 Swal.fire({
                     icon: 'error', title: 'Access Denied',
@@ -265,7 +275,7 @@ window.switchTab = (tabName) => {
     renderSubTabs(group, tabName);
 
     if (tabName === 'manage') { loadSchedules(); loadLeaveRequests(); }
-    if (tabName === 'report') { setTimeout(initCalendar, 200); renderCharts(); }
+    if (tabName === 'report') { setTimeout(initCalendar, 200); renderCharts(); loadCafeCash(); }
     if (tabName === 'users') { renderMainUserList(); loadPendingUsers(); }
     if (tabName === 'survey') { loadSurveyResults(); }
     if (tabName === 'fairness') {
@@ -641,11 +651,15 @@ function rosterTodayStart() {
     return today;
 }
 
+function unsureBadge(count = 1, total = false) {
+    return count ? `<span role="img" title="ยังไม่แน่ใจ" aria-label="ยังไม่แน่ใจ ${count}">🤔${total ? ' ' + count : ''}</span>` : '';
+}
+
 function getRosterExistingMap() {
     const map = new Map();
     schedAllData.forEach(v => {
         if (!v.userId || !v.date) return;
-        map.set(`${v.userId}_${v.date}`, { id: v.id, key: inferRosterShiftKey(v.shiftDetail), detail: v.shiftDetail || '' });
+        map.set(`${v.userId}_${v.date}`, { id: v.id, unsure: v.unsure === true, key: inferRosterShiftKey(v.shiftDetail), detail: v.shiftDetail || '' });
     });
     nurseRosterDraft.forEach((v, k) => map.set(k, v));
     return map;
@@ -719,7 +733,9 @@ function renderNurseRoster() {
         ${Array.from({ length: days }, (_, i) => {
             const day = i + 1;
             const dt = new Date(year, month, day);
-            return `<th class="${dayClass(day, dt.getDay())}"><div>${day}</div><small>${TH_DAY_SHORT[dt.getDay()]}</small></th>`;
+            const date = dt.toLocaleDateString('sv');
+            const n = users.filter(u => rosterMap.get(`${u.id}_${date}`)?.unsure).length;
+            return `<th class="${dayClass(day, dt.getDay())}"><div>${day}</div>${unsureBadge(n, true)}<small>${TH_DAY_SHORT[dt.getDay()]}</small></th>`;
         }).join('')}
         <th class="roster-total">ช<br><small>รวม</small></th><th class="roster-total">บ10<br><small>รวม</small></th><th class="roster-total">บ10+<br><small>รวม</small></th><th class="roster-total">บ11<br><small>รวม</small></th><th class="roster-total">ด<br><small>รวม</small></th><th class="roster-total">OT<br><small>รวม</small></th><th class="roster-total">O<br><small>รวม</small></th>
     </tr>`;
@@ -744,7 +760,7 @@ function renderNurseRoster() {
             const isDraft = nurseRosterDraft.has(docKey);
             const isPast = i + 1 <= pastDays;
             return `<td class="roster-cell${isDraft ? ' is-draft' : ''}${isPast ? ' roster-past' : ''}" style="${style}" title="${esc(cell.detail || shift?.detail || '')}"
-                onclick="setNurseRosterCell('${u.id}', '${date}')">${shift?.label || ''}</td>`;
+                onclick="setNurseRosterCell('${u.id}', '${date}')">${shift?.label || ''}${cell.unsure ? unsureBadge() : ''}</td>`;
         }).join('');
         const role = roleLabelForUser(u);
         const color = getDeptCategoryColor(role);
@@ -1161,17 +1177,36 @@ function renderSchedPage() {
         // But for robustness, let's pass a safe object string or rely on ID lookup which renderDetailModal does.
         // Since schedAllData is now fully populated, ID lookup is reliable.
 
-        h += `<tr><td class="ps-3">${esc(v.date)}</td><td>${esc(v.name)}</td><td>${detailHtml}</td><td class="text-end pe-3"><button onclick="delSched('${v.id}')" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button></td></tr>`;
+        h += `<tr><td class="ps-3">${esc(v.date)}</td><td>${esc(v.name)}</td><td>${detailHtml}${v.unsure === true ? unsureBadge() : ''}</td><td class="text-end pe-3"><button onclick="delSched('${v.id}')" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button></td></tr>`;
     });
     t.innerHTML = h || '<tr><td colspan="4" class="text-center text-muted py-3">ไม่พบข้อมูลในเดือนนี้</td></tr>';
 
     // Update pagination info
     const info = document.getElementById('schedPageInfo');
-    if (info) info.textContent = schedAllData.length > 0 ? `หน้า ${schedCurrentPage}/${totalPages} (${schedAllData.length} รายการ)` : '';
+    if (info) info.textContent = schedAllData.length > 0 ? `หน้า ${schedCurrentPage}/${totalPages} (${schedAllData.length} รายการ)${schedAllData.some(v => v.unsure === true) ? ' · 🤔 ' + schedAllData.filter(v => v.unsure === true).length : ''}` : '';
     const prevBtn = document.getElementById('schedPrevBtn');
     const nextBtn = document.getElementById('schedNextBtn');
     if (prevBtn) prevBtn.disabled = schedCurrentPage <= 1;
     if (nextBtn) nextBtn.disabled = schedCurrentPage >= totalPages;
+}
+
+// Publish just one seven-day snapshot. Read the version before reading source rows.
+async function refreshExternCounts() {
+    const ref = doc(db, 'shiftTotals', 'extern');
+    const previous = (await getDocFromServer(ref)).data()?.at?.toMillis();
+    const start = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    const users = await getDocsFromServer(query(collection(db, 'users'),
+        where('dept', 'in', ['Pharmacist Extern', '🎓 Pharmacist Extern'])));
+    const roster = await getDocsFromServer(query(collection(db, 'schedules'),
+        where('date', '>=', start), where('date', '<=', addDays(start, 6))));
+    if ([users, roster].some(s => s.metadata.hasPendingWrites || s.metadata.fromCache)) return;
+    const members = new Set(users.docs.filter(d => d.data().status === 'Approved').map(d => d.id));
+    const snapshot = totals(start, members, roster.docs);
+    await runTransaction(db, async tx => {
+        const current = (await tx.get(ref)).data();
+        if (current?.at?.toMillis() !== previous) return;
+        tx.set(ref, { ...snapshot, at: serverTimestamp() });
+    });
 }
 
 window.loadSchedules = async () => {
@@ -1220,6 +1255,7 @@ window.loadSchedules = async () => {
         schedCurrentPage = 1;
         renderSchedPage();
         renderNurseRoster();
+        if (COUNTS_ENABLED) refreshExternCounts().catch(() => console.warn('Shift totals unavailable'));
     } catch (err) {
         console.error("Error loading schedules:", err);
         t.innerHTML = '<tr><td colspan="4" class="text-center text-danger">เกิดข้อผิดพลาดในการโหลดข้อมูล</td></tr>';
@@ -1850,7 +1886,8 @@ window.submitEditAttendance = async () => {
         const edited = (window.currentData || []).find(x => x.id === id);
         await updateDoc(doc(db, "attendance", id), edited && edited.auto === true
             ? { timestamp: dt, auto: false, autoEditedAt: new Date() }
-            : { timestamp: dt });
+            // a time set by hand is the time to judge: the popup no longer counts
+            : { timestamp: dt, ...(edited?.taskGraceMs && { taskGraceMs: 0 }), ...(edited?.phoneGraceMs && { phoneGraceMs: 0 }) });
         Toast.fire({ icon: 'success', title: 'แก้ไขเวลาเรียบร้อย' });
         editAttendanceModalObj.hide();
         loadData();
@@ -1883,22 +1920,27 @@ function getShiftStartMinutes(shiftDetail) {
     return Number(m[1]) * 60 + Number(m[2]);
 }
 
-function calcLateMinutes(ts, shiftDetail) {
+// v4.12: a clock-in held up by the phone popup carries phoneGraceMs. That time (3 minutes at
+// the most) is not lateness, here or on the employee page. The clock-in time itself is as saved.
+function calcLateMinutes(ts, shiftDetail, record) {
     const start = getShiftStartMinutes(shiftDetail);
     if (start === null || !ts) return 0;
-    const late = (ts.getHours() * 60 + ts.getMinutes()) - start;
+    // minutes of the day, so taking the popup off a 00:01 clock-in cannot land on 23:59
+    const at = ts.getHours() * 60 + ts.getMinutes() + ts.getSeconds() / 60 - (phoneGrace(record) + taskGrace(record)) / 60000;
+    const late = Math.floor(at + 1e-6) - start;
     return late > LATE_GRACE_MIN ? late : 0;
 }
 
 // key is `${userId}_${YYYY-MM-DD}`; date is stored as a plain string, which sorts
 // chronologically, so one range query covers the whole period
-async function fetchShiftsByUserDate(startStr, endStr) {
+async function fetchShiftsByUserDate(startStr, endStr, uncertain) {
     const map = {};
     try {
         const snap = await getDocs(query(collection(db, "schedules"),
             where("date", ">=", startStr), where("date", "<=", endStr)));
         snap.forEach(d => {
             const v = d.data();
+            if (v.unsure === true) uncertain?.add(v.userId);
             if (v.userId && v.date) map[`${v.userId}_${v.date}`] = v.shiftDetail || '';
         });
     } catch (e) {
@@ -1907,9 +1949,23 @@ async function fetchShiftsByUserDate(startStr, endStr) {
     return map;
 }
 
+// v4.11: the CAFE money of a range of days. Always asked of the server: getDocs() answers an
+// offline page with an empty list, which would read as "nobody handed in". Throws on failure.
+async function fetchCashDocs(startStr, endStr) {
+    const snap = await getDocsFromServer(query(collection(db, "cash_submissions"),
+        where("date", ">=", startStr), where("date", "<=", endStr)));
+    return snap.docs.map(x => ({ id: x.id, ...x.data() }));
+}
+const isCafePerson = (v) => isCafeRole(attUserOf(v.userId)?.dept || v.dept);
+// one or more lines about the money of a person's day, for the timeline and the list
+const cashHtml = (st) => st ? `<div class="cash-line cash-${st.state}">${st.lines.map(l => `<span>${esc(l)}</span>`).join('')}</div>` : '';
+
+let loadRunNo = 0;
 window.loadData = async () => {
+    const run = ++loadRunNo;   // v4.11: a slower, older load must not overwrite the day picked after it
     // Refresh user profiles to get latest names/pictures before rendering attendance
     await cacheUserProfiles();
+    if (run !== loadRunNo) return;
 
     const d = document.getElementById('filterDate').value;
     const s = new Date(d); s.setHours(0, 0, 0, 0); const e = new Date(d); e.setHours(23, 59, 59, 999);
@@ -1926,7 +1982,17 @@ window.loadData = async () => {
             .then(ps => ps.docs.map(x => ({ id: x.id, ...x.data() })))
             .catch(err => { console.error('previous day lookup failed, the forgotten clock-out card is skipped', err); return null; })
         : Promise.resolve(null);
-    const [snap, shiftsByUserDate, prevDay] = await Promise.all([getDocs(q), fetchShiftsByUserDate(d, d), prevRead]);
+    // v4.11: CAFE money of this day, and of the day before when today is open (for the cards).
+    // null = the read failed; every place that uses it says so instead of "not handed in".
+    // Read after the logs: the staff page files the money first and the clock-out second, so
+    // every clock-out we see has its money in this later read.
+    const uncertain = new Set();
+    const [snap, shiftsByUserDate, prevDay] = await Promise.all([getDocs(q), fetchShiftsByUserDate(d, d, uncertain), prevRead]);
+    const cash = await fetchCashDocs(d === isoDay(new Date()) ? isoDay(prevStart) : d, d).then(indexSales)
+        .catch(err => { console.error('CAFE money lookup failed', err); return null; });
+    if (run !== loadRunNo) return;
+    const cashAlert = document.getElementById('cashAlert');
+    if (cashAlert) { cashAlert.hidden = !!cash; cashAlert.textContent = cash ? '' : `${LOAD_FAILED} (CAFE)`; }
 
     // Sort and determine status
     window.currentData = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -1945,6 +2011,8 @@ window.loadData = async () => {
         userTodayHours[uid] = calcHoursFromLogs(logsByUser[uid]);
     }
 
+    const lastLogId = {};
+    window.currentData.forEach(v => { lastLogId[v.userId] = v.id; });
     let h = "", c = 0;
     for (const v of window.currentData) {
         if (v.type === 'เข้างาน') c++;
@@ -1976,7 +2044,7 @@ window.loadData = async () => {
         // Late indicator - computed from this record's timestamp, not from stored fields
         const vTs = v.timestamp?.toDate ? v.timestamp.toDate() : new Date(v.timestamp.seconds * 1000);
         const lateMin = v.type === 'เข้างาน'
-            ? calcLateMinutes(vTs, shiftsByUserDate[`${v.userId}_${vTs.toLocaleDateString('sv')}`])
+            ? calcLateMinutes(vTs, shiftsByUserDate[`${v.userId}_${vTs.toLocaleDateString('sv')}`], v)
             : 0;
         let lateBadge = "";
         if (lateMin > 0) {
@@ -1992,6 +2060,10 @@ window.loadData = async () => {
             ? `<div class="mt-1"><span class="badge bg-secondary bg-opacity-10 text-secondary border auto-out-badge" style="font-size:0.7rem;" title="พนักงานไม่ได้กดออกงาน ระบบลงเวลาออกให้"><i class="bi bi-clock-history" aria-hidden="true"></i> ${autoOutLabel(v)}</span></div>`
             : '';
 
+        // v4.11: the money of a CAFE person, once, on their last row of the day
+        const cashLine = lastLogId[v.userId] === v.id && isCafePerson(v)
+            ? cashHtml(cashStatus({ uid: v.userId, date: d, lastType: v.type, idx: cash, isToday: d === isoDay(new Date()) })) : '';
+
         const dColor = getDeptCategoryColor(deptText);
         h += `<tr class="${rowClass}" data-uid="${esc(v.userId || '')}" data-status="${v.type === 'เข้างาน' ? (lateMin > 0 ? 'late' : 'ontime') : 'out'}">
             <td class="ps-3 mono-font">${new Date(v.timestamp.seconds * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false })}</td>
@@ -2002,6 +2074,7 @@ window.loadData = async () => {
                 ${lateBadge}
                 ${autoBadge}
                 ${placeBadge}
+                ${cashLine}
                 ${hoursHtml}
             </td>
             <td>${placeCell}</td>
@@ -2010,9 +2083,10 @@ window.loadData = async () => {
     }
 
     t.innerHTML = h || `<tr><td colspan="6" class="text-center py-5 text-muted">ไม่พบข้อมูล</td></tr>`;
-    window.attDayCtx = { date: d, shifts: shiftsByUserDate };
+    window.attDayCtx = { uncertain, date: d, shifts: shiftsByUserDate, cash };
+    showDayTasks(window.attDayCtx, window.currentData);
     renderAttSummary(currentStatusMap, shiftsByUserDate, d);
-    window.attTodoCtx = { date: d, shifts: shiftsByUserDate, status: currentStatusMap, prevDay };
+    window.attTodoCtx = { date: d, shifts: shiftsByUserDate, status: currentStatusMap, prevDay, cash };
     renderAttTodo();
     renderAttView();
 
@@ -2083,7 +2157,7 @@ function renderAttSummary(currentStatusMap, shiftsByUserDate, dateStr) {
     (window.currentData || []).forEach(v => {
         if (v.type !== 'เข้างาน' || seenFirst.has(v.userId)) return;
         seenFirst.add(v.userId);
-        const lateMin = calcLateMinutes(tsOf(v), shiftsByUserDate[`${v.userId}_${dateStr}`]);
+        const lateMin = calcLateMinutes(tsOf(v), shiftsByUserDate[`${v.userId}_${dateStr}`], v);
         groups[lateMin > 0 ? 'late' : 'ontime'].add(v.userId);
     });
     Object.entries(currentStatusMap).forEach(([uid, st]) => groups[st === 'เข้างาน' ? 'in' : 'out'].add(uid));
@@ -2147,7 +2221,9 @@ window.toggleAttSummary = (k) => {
 //      time passed by more than LATE_GRACE_MIN (the same grace the "สาย" badge uses), and no leave request of
 //      theirs waiting for today. Someone already on card 1 is not repeated here.
 //   3. เข้างานนอกร้าน (v4.08): a clock-in today more than 500 m from the person's shop pin (site-distance.js).
-//   4. รออนุมัติ: the two queues of the รออนุมัติ stat card.
+//   4. ยังไม่ส่งยอด (v4.11): CAFE only, the last log of today or of yesterday is ออกงาน and there is no money
+//      record of that person for that day.
+//   5. รออนุมัติ: the two queues of the รออนุมัติ stat card.
 // The strip is for today only: on any other date it hides.
 const attUserOf = (uid) => {
     const users = window.allUserData || {};
@@ -2218,8 +2294,20 @@ function buildAttTodo(now = new Date()) {
     });
     const offsite = Object.values(offBy).sort((a, b) => b.meters - a.meters);
 
+    // 4. (v4.11) CAFE people who clocked out without handing in the money, yesterday and today
+    const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
+    const outs = [[ctx.prevDay, isoDay(yesterday)], [window.currentData, todayStr]]
+        .map(([logs, day]) => ({ day, people: clockedOut(logs, isCafePerson) }));
+    const cashFailed = !ctx.cash;   // said even when no log came back either: "ไม่มีเรื่องต้องจัดการ" would be a guess
+    const noCash = !ctx.cash ? [] : outs.flatMap(o => withoutSale(o.people, ctx.cash, o.day).map(p => {
+        const u = attUserOf(p.uid);
+        return { ...p, isToday: o.day === todayStr, name: u?.name || p.name || p.uid, phone: u?.phone };
+    }));
+
     const c = window.pendingCounts || {};
-    return { forgot, absent, offsite, leave: c.leave || 0, newUsers: c.newUsers || 0 };
+    // v4.12: no phone yet, but the number typed at registration sits in empId: call that one
+    [forgot, absent, offsite, noCash].flat().forEach(x => { x.phone = callPhone(attUserOf(x.uid)); });
+    return { forgot, absent, offsite, noCash, cashFailed, leave: c.leave || 0, newUsers: c.newUsers || 0 };
 }
 
 // "รับทราบ" for an off-site card is remembered in this browser only (localStorage), for the
@@ -2283,6 +2371,19 @@ function renderAttTodo() {
             </div>
         </article>`);
     });
+    t.noCash.forEach(x => {
+        const day = x.outAt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+        cards.push(`<article class="att-todo-card att-todo-cash">
+            <div class="att-todo-title"><i class="bi bi-cash-coin" aria-hidden="true"></i><span>${esc(x.name)} · ยังไม่ส่งยอด CAFE</span></div>
+            <div class="att-todo-text">ออกงาน${x.isToday ? 'วันนี้' : `เมื่อวาน (${day})`} ${hhmm(x.outAt)}${x.auto ? ' (ระบบลงเวลาออกให้)' : ''} ยังไม่มียอดของวันนั้น</div>
+            <div class="att-todo-acts">${callBtn(x)}</div>
+        </article>`);
+    });
+    if (t.cashFailed) cards.push(`<article class="att-todo-card att-todo-cash">
+            <div class="att-todo-title"><i class="bi bi-wifi-off" aria-hidden="true"></i><span>${LOAD_FAILED} · CAFE</span></div>
+            <div class="att-todo-text">ยังบอกไม่ได้ว่าใครส่งยอดแล้วหรือยัง</div>
+            <div class="att-todo-acts"><button type="button" class="btn btn-outline-secondary att-todo-btn" onclick="loadData()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>ลองใหม่</button></div>
+        </article>`);
     const waiting = t.leave + t.newUsers;
     if (waiting) {
         const parts = [t.leave ? `คำขอลา ${t.leave}` : '', t.newUsers ? `สมาชิกใหม่ ${t.newUsers}` : ''].filter(Boolean).join(' · ');
@@ -2295,7 +2396,7 @@ function renderAttTodo() {
             </div>
         </article>`);
     }
-    const count = t.forgot.length + t.absent.length + t.offsite.length + (waiting ? 1 : 0);
+    const count = t.forgot.length + t.absent.length + t.offsite.length + t.noCash.length + (t.cashFailed ? 1 : 0) + (waiting ? 1 : 0);
     box.innerHTML = count
         ? `<div class="att-todo-head"><h6>ต้องจัดการ</h6><span class="att-todo-count" aria-label="${count} เรื่อง">${count}</span><small>เรียงตามความเร่งด่วน</small></div>
            <div class="att-todo-grid">${cards.join('')}</div>`
@@ -2375,7 +2476,7 @@ function renderAttDay() {
     const span = (from, to) => `left:${pct(from)};width:calc(${pct(to)} - ${pct(from)})`;
 
     const byUser = {};
-    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location }); });
+    (window.currentData || []).forEach(v => { (byUser[v.userId] = byUser[v.userId] || []).push({ type: v.type, ts: tsOf(v), name: v.name, dept: v.dept, loc: v.location, phoneGraceMs: v.phoneGraceMs, taskGraceMs: v.taskGraceMs }); });
     const forgotBy = {};
     if (isToday) (buildAttTodo(now)?.forgot || []).forEach(f => { forgotBy[f.uid] = f; });
     const uids = new Set([...Object.keys(byUser), ...Object.keys(forgotBy)]);
@@ -2387,10 +2488,14 @@ function renderAttDay() {
         const u = attUserOf(uid);
         if (u && u.status === 'Approved') uids.add(uid);
     });
+    // v4.11: money handed in by someone with no log and no shift that day still gets a row
+    Object.entries(ctx.cash || {}).forEach(([key, sales]) => { if (key.endsWith(suffix)) uids.add(sales[0].uid); });
 
     const rows = [...uids].map(uid => {
         const u = attUserOf(uid), logs = byUser[uid] || [];
         const dept = u?.dept || logs[0]?.dept || '';
+        const sales = ctx.cash?.[`${uid}_${ctx.date}`];
+        const cash = isCafeRole(dept) || sales ? cashStatus({ uid, date: ctx.date, lastType: logs[logs.length - 1]?.type, idx: ctx.cash, isToday }) : null;
         const detail = String(ctx.shifts?.[`${uid}_${ctx.date}`] || '');
         const kind = inferRosterShiftKey(detail);
         const shift = kind && kind !== 'OFF' && kind !== 'LEAVE' ? shiftRange(detail) : null;
@@ -2411,7 +2516,7 @@ function renderAttDay() {
         const offIn = logs.find(l => l.type === 'เข้างาน' && placeCheck(l.loc, dept).state === 'out');
         const offOut = logs.find(l => l.type === 'ออกงาน' && placeCheck(l.loc, dept).state === 'out');
         const firstIn = logs.find(l => l.type === 'เข้างาน');
-        const late = firstIn ? calcLateMinutes(firstIn.ts, detail) : 0;
+        const late = firstIn ? calcLateMinutes(firstIn.ts, detail, firstIn) : 0;
         const overMin = shift && isToday ? nowMin - Math.round(shift.from * 60) : 0;
 
         const pills = [];
@@ -2428,6 +2533,8 @@ function renderAttDay() {
                 : fullAt !== null ? `เกิน 9 ชม. ${fmtDuration(workedMin - TL_FULL_MIN)}`
                 : fullEta !== null && fullEta < 24 ? `ครบ 9 ชม. ${hhOfHour(fullEta)}`
                 : segs.some(s => s.carried) ? 'ต่อจากเมื่อวาน' : '';
+        } else if (sales && !shift && kind !== 'LEAVE') {
+            pills.push(['mute', 'ไม่มีเวลาเข้า-ออก']);
         } else if (kind === 'LEAVE') {
             pills.push(['leave', 'ลา']); sub = detail.replace(/^[^\wก-๙]+/, '').trim() || 'ลา';
         } else if (isToday && shift && overMin > LATE_GRACE_MIN) {
@@ -2459,11 +2566,12 @@ function renderAttDay() {
         if (mark !== null && mark < 24) parts.push(`<i class="tl-full" style="left:${pct(mark)}">${fullEta !== null ? `<em>ครบ 9 ชม. ${hhOfHour(fullEta)}</em>` : ''}</i>`);
         if (offIn) parts.push(`<i class="tl-pin" style="left:${pct(offIn.ts.getHours() + offIn.ts.getMinutes() / 60)}" aria-hidden="true">!</i>`);
 
+        if (ctx.uncertain?.has(uid)) pills.push(['warn', '🤔 ยังไม่แน่ใจ']);
         const times = forgot ? `เมื่อวาน ${hhmm(forgot.inAt)}–ยังไม่ออก`
             : segs.map(s => `${s.carried ? 'เมื่อวาน' : hhmm(s.inAt)}–${s.outAt ? hhmm(s.outAt) : isToday ? 'ยังอยู่' : 'ไม่มีเวลาออก'}`).join(' · ');
-        const name = u?.name || logs[0]?.name || forgot?.name || uid;
+        const name = u?.name || logs[0]?.name || forgot?.name || sales?.[0].name || uid;
         const order = forgot || segs.some(s => s.carried) ? -1 : segs.length ? segs[0].from : kind === 'LEAVE' ? 30 : shift ? shift.from : 25;
-        return { uid, name, dept, shift, pills, main, sub, mainBad, parts, times, order };
+        return { uid, name, dept, shift, pills, main, sub, mainBad, parts, times, order, cash };
     }).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'th'));
 
     const approved = Object.values(window.allUserData || {}).filter(u => (u.status || 'Approved') === 'Approved').length;
@@ -2475,7 +2583,7 @@ function renderAttDay() {
     const km = OFFSITE_RADIUS_M >= 1000 ? `${OFFSITE_RADIUS_M / 1000} กม.` : `${OFFSITE_RADIUS_M} ม.`;
     box.innerHTML = `
         <div class="tl-head">
-            <h6>${isToday ? 'วันนี้ทั้งร้าน' : `ทั้งร้าน · ${esc(dayLabel)}`}</h6><small>แตะแถวเพื่อดูสถิติของคนนั้น</small>
+            <h6>${isToday ? 'วันนี้ทั้งร้าน' : `ทั้งร้าน · ${esc(dayLabel)}`} ${unsureBadge(ctx.uncertain?.size || 0, true)}</h6><small>แตะแถวเพื่อดูสถิติของคนนั้น</small>
             <div class="tl-legend" aria-hidden="true">
                 <span><i class="tl-k tl-k-shift"></i>เวรตามตาราง</span><span><i class="tl-k tl-k-done"></i>ทำงาน ออกแล้ว</span>
                 <span><i class="tl-k tl-k-live"></i>กำลังทำงาน</span><span><i class="tl-k tl-k-over"></i>ส่วนที่เกิน 9 ชม.</span>
@@ -2483,11 +2591,11 @@ function renderAttDay() {
             </div>
         </div>
         <div class="tl-axis"><span class="tl-axis-l">พนักงาน · เวร</span>
-            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:${pct(nowH)}">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
+            <div class="tl-ticks">${ticks.join('')}${isToday ? `<b class="tl-nowlab" style="left:clamp(44px, ${pct(nowH)}, calc(100% - 44px))">ตอนนี้ ${hhmm(now)}</b>` : ''}</div>
             <span class="tl-axis-r">ชั่วโมงวันนี้</span></div>`
         + rows.map(r => `<div class="tl-row" data-uid="${esc(r.uid)}" role="button" tabindex="0" onclick="viewUserStats('${escJs(r.uid)}')"
                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"
-                aria-label="${esc(r.name)} ${esc(r.pills.map(p => p[1]).join(' '))}${r.shift ? ` เวร ${r.shift.text}` : ''}${r.times ? ` ลงเวลา ${esc(r.times)}` : ''} ${esc(r.main === '–' ? '' : r.main)} ${esc(r.sub)} แตะเพื่อดูสถิติ">
+                aria-label="${esc(r.name)} ${esc(r.pills.map(p => p[1]).join(' '))}${r.shift ? ` เวร ${r.shift.text}` : ''}${r.times ? ` ลงเวลา ${esc(r.times)}` : ''} ${esc(r.main === '–' ? '' : r.main)} ${esc(r.sub)}${r.cash ? ` ${esc(r.cash.lines.join(' '))}` : ''} แตะเพื่อดูสถิติ">
             <div class="tl-who">${face(r.uid, r.dept)}
                 <div class="tl-id">
                     <div class="tl-name"><b>${esc(r.name)}</b>${r.dept ? `<span class="tl-dept" style="background:${getDeptCategoryColor(r.dept)}">${deptText(r.dept)}</span>` : ''}</div>
@@ -2498,6 +2606,8 @@ function renderAttDay() {
             <div class="tl-times" aria-hidden="true">${esc(r.times)}</div>
             <div class="tl-hrs" aria-hidden="true"><b class="${r.mainBad ? 'bad' : ''}">${esc(r.main)}</b><small>${esc(r.sub)}</small></div>
             <i class="bi bi-chevron-right tl-go" aria-hidden="true"></i>
+            ${taskSummary(ctx.taskLines?.get(r.uid))}
+            ${r.cash ? `<div class="tl-cash" aria-hidden="true">${cashHtml(r.cash)}</div>` : ''}
         </div>`).join('')
         + (rows.length ? '' : '<div class="text-center text-muted py-5">ไม่พบข้อมูล</div>')
         + (rest ? `<div class="tl-foot">อีก ${rest} คนไม่มีเวร${isToday ? 'วันนี้' : 'วันนั้น'}</div>` : '');
@@ -2646,7 +2756,8 @@ function getProfileImg(uid) {
 }
 
 function loadInitialData() {
-    document.getElementById('filterDate').valueAsDate = new Date();
+    // v4.11: the local day. valueAsDate takes the UTC day, which is still yesterday before 07:00 here
+    document.getElementById('filterDate').value = isoDay(new Date());
 
     // Default fairness range to current month
     const now = new Date();
@@ -3138,7 +3249,7 @@ window.renderMainUserList = async () => {
         const waiting = days.filter(d => d.state === 'pending').length;
         const late = lateCount(mine, monthStr);
         const edits = editCount(mine, monthStr);   // changed after the deadline: shown, never counted as late
-        const dots = days.map(d => `<span class="xs-dot xs-dot-${d.state === 'ok' ? (d.late ? 'late' : 'ok') : d.state === 'miss' ? 'miss' : d.state === 'pending' ? 'pend' : 'off'}" title="${esc(dayAria(d))}">${d.dow}</span>`).join('');
+        const dots = days.map(d => `<span class="xs-dot xs-dot-${d.state === 'ok' ? (d.late ? 'late' : 'ok') : d.state === 'miss' ? 'miss' : d.state === 'pending' ? 'pend' : 'off'}" title="${esc(dayAria(d))}">${d.unsure ? '🤔' : d.dow}</span>`).join('');
         const summary = `7 วันข้างหน้า: ${days.map(dayAria).join(', ')}. ${missing ? `ยังขาด ${missing} วัน` : waiting ? 'ไม่มีวันขาด' : 'ส่งครบ'}${waiting ? `, รออนุมัติลา ${waiting} วัน` : ''}${late ? `, ส่งช้าเดือนนี้ ${late} ครั้ง` : ''}${edits ? `, แก้เวรหลังกำหนดเดือนนี้ ${edits} ครั้ง` : ''}`;
         return `<td><div class="xs-dots" role="img" aria-label="${esc(summary)}">${dots}${missing
             ? `<span class="xs-pill xs-pill-miss" title="ยังขาด ${missing} วัน">${icon('plus', 13)} ${missing}</span>`
@@ -3246,6 +3357,39 @@ window.renderMainUserList = async () => {
         </div>`;
     }
     contentEl.innerHTML = contentHtml;
+};
+
+// v4.10: the staff list for DD (the label app). Plain text on the clipboard, one person a
+// line: name, then a tab and the department. dd-roster.js decides who is in it and picks the
+// two fields by name - nothing else of a staff record is read here. It reads the list the
+// staff tab already loaded: no database read and no write. The box shows exactly what was
+// copied, and is the way to copy by hand when the browser refuses the clipboard.
+window.copyDdRoster = async () => {
+    const users = Object.values(window.allUserData || {});
+    const today = new Date().toLocaleDateString('sv');
+    const text = ddRosterText(users, today);
+    const count = ddRosterPeople(users, today).length;
+    if (!count) {
+        Swal.fire({ icon: 'info', title: 'ไม่มีรายชื่อให้คัดลอก', text: 'ยังไม่มีพนักงานแผนกยาที่อนุมัติแล้วและยังทำงานอยู่ (ไม่นับ Extern และ Intern)' });
+        return;
+    }
+    let copied = false;
+    try {
+        if (navigator.clipboard) { await navigator.clipboard.writeText(text); copied = true; }
+    } catch (err) { console.error('DD list copy failed:', err.name); }
+    Swal.fire({
+        icon: copied ? 'success' : 'warning',
+        title: copied ? `คัดลอกแล้ว ${count} คน` : 'คัดลอกอัตโนมัติไม่ได้',
+        html: `<p class="dd-copy-note">${copied ? 'นำไปวางในแอป DD ได้เลย ข้อความที่คัดลอกมีเท่านี้:' : 'เลือกข้อความในกล่องแล้วคัดลอกเอง:'}</p>
+            <textarea id="ddCopyOut" class="form-control dd-copy-out" readonly aria-label="รายชื่อที่คัดลอกให้ DD"></textarea>
+            <p class="dd-copy-note mt-2 mb-0">มีเฉพาะชื่อและแผนก ไม่รวม Extern และ Intern ไม่มีเบอร์ รหัสพนักงาน รูป เวลาเข้างาน หรือตารางเวร</p>`,
+        confirmButtonText: 'ปิด',
+        didOpen: () => {
+            const box = document.getElementById('ddCopyOut');
+            box.value = text;
+            if (!copied) { box.focus(); box.select(); }
+        }
+    });
 };
 
 window.loadAllUsers = async () => {
@@ -3419,6 +3563,80 @@ window.syncEditUserDates = () => {
 };
 window.openEditDatePicker = (el) => { try { el.showPicker(); } catch (e) { /* the browser opens its own */ } };
 
+const taskEditor = document.getElementById('taskEditor');
+const dayNames = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
+function appendTask(id, task) {
+    const row = document.createElement('fieldset');
+    row.className = 'task-edit';
+    row.dataset.key = id;
+    row.innerHTML = `
+        <label class="form-check form-switch d-flex align-items-center gap-2 ps-0 mb-2">
+            <input type="checkbox" class="form-check-input active-task float-none m-0" ${task.active ? 'checked' : ''}><span>เปิดใช้งาน</span>
+        </label>
+        <input class="form-control task-title" maxlength="80" placeholder="ชื่องาน" aria-label="ชื่องาน" value="${esc(task.title)}">
+        <input class="form-control mt-2 task-detail" maxlength="200" placeholder="รายละเอียด (ไม่บังคับ)" aria-label="รายละเอียด" value="${esc(task.detail)}">
+        <div class="task-days">${dayNames.map((name,i) => `<label><input type="checkbox" value="${i}" ${task.days.includes(i) ? 'checked' : ''}><span>${name}</span></label>`).join('')}</div>
+        ${!id ? '<button type="button" class="btn btn-sm text-danger">ลบร่าง</button>' : ''}`;
+    if (!id) row.querySelector('button').onclick = () => row.remove();
+    taskEditor.append(row);
+    if (!id) row.querySelector('.task-title').focus();
+}
+document.getElementById('newTask').onclick = () => appendTask('', { active:true, days:[] });
+
+let originalTasks;
+function editedTasks() {
+    const tasks = {};
+    for (const row of taskEditor.children) {
+        const title = row.querySelector('.task-title').value.trim();
+        const detail = row.querySelector('.task-detail').value.trim();
+        const active = row.querySelector('.active-task').checked;
+        const days = [...row.querySelectorAll('.task-days input:checked')].map(el => Number(el.value));
+        if (!title || !days.length) throw Error('กรอกชื่องานและเลือกอย่างน้อยหนึ่งวันต่อรายการ');
+        const id = row.dataset.key || crypto.randomUUID();
+        const old = originalTasks[id];
+        const start = old && (old.active || !active) ? old.start : thaiDay();
+        // Leave unrelated assignments alone if another admin edited them.
+        if (old && title === old.title && detail === old.detail && active === old.active
+            && days.join() === old.days.join()) continue;
+        if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw Error('รหัสงานไม่ถูกต้อง');
+        tasks['personalTasks.' + id] = { title, detail, days, active, start };
+    }
+    return tasks;
+}
+
+// Snapshot titles and reasons belong to the punch, not the current template.
+async function showDayTasks(ctx, logs) {
+    const day = thaiDay(Date.parse(ctx.date + 'T00:00:00+07:00'));
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Bangkok', hour:'2-digit', minute:'2-digit' });
+    ctx.taskLines = new Map();
+    const users = new Set(logs.map(l => l.userId).filter(uid => Object.keys(attUserOf(uid)?.personalTasks || {}).length));
+    await Promise.all([...users].map(async uid => {
+        try {
+            const snap = await getDocs(query(collection(db, 'users', uid, 'taskCycles'), where('dates','array-contains',day)));
+            const lines = [];
+            for (const doc of snap.docs) {
+                const cycle = doc.data();
+                const events = Object.values(cycle.history).filter(e => thaiDay(e.at.toMillis()) === day)
+                    .sort((a,b) => a.at.toMillis() - b.at.toMillis());
+                if (!events.length) continue;
+                const text = events.map(e => e.result === 'pending' ? 'ยังไม่เสร็จ: ' + e.reason
+                    : (e.result === 'ack' ? 'รับทราบ ' : 'เรียบร้อย ') + time.format(e.at.toDate()));
+                if (events.at(-1).result !== 'done') text.push('รอยืนยัน');
+                lines.push(events[0].title + ' (' + dayLabel(cycle.day) + ') · ' + text.join(' · '));
+            }
+            if (lines.length) ctx.taskLines.set(uid, lines);
+        } catch { ctx.taskLines.set(uid, ['โหลดสถานะงานไม่ได้']); }
+    }));
+    if (window.attDayCtx === ctx && ctx.taskLines.size) renderAttDay();
+}
+
+function taskSummary(lines) {
+    if (!lines) return '';
+    const [first, ...rest] = lines.map(line => esc(line));
+    return `<div class="tl-tasks">${first}${rest.length ? `<details onclick="event.stopPropagation()" onkeydown="event.stopPropagation()"><summary>อีก ${rest.length} งาน</summary>${rest.join('<br>')}</details>` : ''}</div>`;
+}
+
+
 window.openEditUser = (id) => {
     const u = window.allUserData[id]; if (!u) { console.warn('User not found:', id); return; }
     // Store the Firestore docId for saving, not the lineUserId key
@@ -3436,6 +3654,9 @@ window.openEditUser = (id) => {
         statusToggle.checked = (statusVal === 'Approved');
         syncEditUserStatus();
     }
+    originalTasks = u.personalTasks || {};
+    taskEditor.replaceChildren();
+    Object.entries(originalTasks).forEach(([id, task]) => appendTask(id, task));
     document.getElementById('editTaskClockIn').value = u.taskClockIn || '';
     document.getElementById('editTaskClockOut').value = u.taskClockOut || '';
     document.getElementById('editEnableCash').checked = u.enableCash || false;
@@ -3481,6 +3702,7 @@ window.saveEditUser = async () => {
             phone: document.getElementById('editUserPhone').value,
             dept: document.getElementById('editUserDept').value,
             status: document.getElementById('editUserStatusToggle').checked ? 'Approved' : 'Inactive',
+            ...editedTasks(),
             taskClockIn: document.getElementById('editTaskClockIn').value,
             taskClockOut: document.getElementById('editTaskClockOut').value,
             enableCash: document.getElementById('editEnableCash').checked,
@@ -3597,6 +3819,75 @@ window.exportCSV = () => {
 };
 
 
+
+// ── v4.11: CAFE money by range of days, on the report page. Read only: nothing here writes, edits or deletes. ─────
+const CASH_MAX_DAYS = 93;
+let cashRunNo = 0, cashShown = null;
+// a date was changed: what is on screen is no longer that range, so it cannot be exported
+window.cashRangeChanged = () => {
+    cashRunNo++; cashShown = null;
+    document.getElementById('cafeCashExport').disabled = true;
+    document.getElementById('cafeCashReport').innerHTML = '<div class="cash-msg" role="status">เปลี่ยนช่วงวันที่แล้ว กด "แสดง" เพื่อโหลดยอด</div>';
+};
+window.loadCafeCash = async () => {
+    const box = document.getElementById('cafeCashReport'), exp = document.getElementById('cafeCashExport');
+    const fromEl = document.getElementById('cafeCashFrom'), toEl = document.getElementById('cafeCashTo');
+    if (!box || !fromEl || !toEl) return;
+    if (!toEl.value) toEl.value = isoDay(new Date());
+    if (!fromEl.value) fromEl.value = `${toEl.value.slice(0, 7)}-01`;
+    const from = fromEl.value, to = toEl.value, run = ++cashRunNo;
+    cashShown = null; exp.disabled = true;
+    const say = (cls, text) => { box.innerHTML = `<div class="cash-msg ${cls}" role="status">${esc(text)}</div>`; };
+    const start = new Date(`${from}T00:00:00`), end = new Date(`${to}T23:59:59.999`);
+    if (from > to) return say('bad', 'วันเริ่มต้องไม่หลังวันสิ้นสุด');
+    if ((end - start) / 864e5 > CASH_MAX_DAYS) return say('bad', `เลือกช่วงได้ไม่เกิน ${CASH_MAX_DAYS} วัน`);
+    say('', 'กำลังโหลดยอด...');
+
+    let docs;
+    try { docs = await fetchCashDocs(from, to); }
+    catch (err) {
+        console.error('CAFE money report failed', err);
+        if (run === cashRunNo) say('bad', LOAD_FAILED);
+        return;
+    }
+    const [att, sch] = docs.length ? await Promise.allSettled([
+        getDocsFromServer(query(collection(db, "attendance"), where("timestamp", ">=", start), where("timestamp", "<=", end))),
+        getDocsFromServer(query(collection(db, "schedules"), where("date", ">=", from), where("date", "<=", to)))
+    ]) : [];
+    if (run !== cashRunNo) return;   // another range was picked meanwhile
+    const logs = att?.status === 'fulfilled' ? att.value.docs.map(x => x.data()) : null;
+    let shifts = null;
+    if (sch?.status === 'fulfilled') {
+        shifts = {};
+        sch.value.docs.forEach(x => { const v = x.data(); if (v.userId && v.date) shifts[`${v.userId}_${v.date}`] = v.shiftDetail || ''; });
+    }
+    const isWorkShift = (detail) => !['', 'OFF', 'LEAVE'].includes(inferRosterShiftKey(detail));
+    const rows = reportRows({ docs, logs, shifts, isWorkShift, nameOf: (uid) => attUserOf(uid)?.name });
+    if (!rows.length) return say('', 'ไม่มียอดที่ส่งในช่วงนี้');
+
+    cashShown = { rows, from, to }; exp.disabled = false;
+    const sum = sumRows(rows), repeated = rows.filter(r => r.flags.includes('duplicate')).length;
+    const failed = [!logs ? 'เวลาเข้า-ออก' : '', !shifts ? 'ตารางเวร' : ''].filter(Boolean).join('และ');
+    const day = (s) => new Date(`${s}T00:00:00`).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' });
+    // the roles keep it a table for screen readers when the phone layout turns rows into cards
+    const td = (i, html, cls = '') => `<td role="cell" data-l="${HEAD[i]}" class="${cls}">${html}</td>`;
+    const notes = (r) => r.flags.map(f => `<span class="cash-flag cash-flag-${f}">${FLAGS[f]}</span>`).join('') + (r.note ? `<span class="cash-note">${esc(r.note)}</span>` : '');
+    box.innerHTML = `${failed ? `<div class="cash-msg bad" role="status">โหลด${failed}ไม่ได้ (ยอดเงินโหลดได้)</div>` : ''}
+        ${repeated ? `<div class="cash-msg warn">มี ${repeated} รายการที่ส่งซ้ำในวันเดียวกัน ยอดรวมนับทุกรายการ</div>` : ''}
+        ${sum.incomplete ? `<div class="cash-msg bad">มี ${sum.incomplete} รายการที่ไม่มีตัวเลขบางช่อง (–) ยอดรวมจึงยังไม่ครบ</div>` : ''}
+        <table role="table" class="table align-middle mb-0 cash-table">
+            <thead role="rowgroup" class="table-light"><tr role="row">${HEAD.map((t, i) => `<th role="columnheader" scope="col" class="${i > 5 && i < 9 ? 'num' : ''}">${t}</th>`).join('')}</tr></thead>
+            <tbody role="rowgroup">${rows.map(r => `<tr role="row">${td(0, esc(day(r.date)), 'day')}${td(1, esc(r.name), 'who')}${td(2, esc(r.shift))}${td(3, esc(r.in))}${td(4, esc(r.out))}${td(5, esc(r.sent), 'sent')}${td(6, fmtBaht(r.cash), 'num')}${td(7, fmtBaht(r.transfer), 'num')}${td(8, `<b>${fmtBaht(r.total)}</b>`, 'num')}${td(9, notes(r), 'note')}</tr>`).join('')}</tbody>
+            <tfoot role="rowgroup"><tr role="row"><th role="rowheader" colspan="6" scope="row">รวม ${sum.count} รายการ</th>${td(6, fmtBaht(sum.cash), 'num')}${td(7, fmtBaht(sum.transfer), 'num')}${td(8, `<b>${fmtBaht(sum.total)}</b>`, 'num')}${td(9, '', 'note')}</tr></tfoot>
+        </table>`;
+};
+window.exportCafeCash = () => {
+    if (!cashShown) return;
+    const url = URL.createObjectURL(new Blob([reportCsv(cashShown.rows)], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `cafe-sales_${cashShown.from}_${cashShown.to}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 // Calendar & Report Logic
 let customCalendarMode = 'attendance'; // 'schedule' or 'attendance'
@@ -4071,6 +4362,7 @@ window.openEditSchedModal = async (id) => {
             Swal.fire({ title: 'กำลังบันทึก...', didOpen: () => Swal.showLoading() });
             await updateDoc(docRef, {
                 ...formValues,
+                unsure: false,
                 date: formValues.startDate
             });
             Toast.fire({ icon: 'success', title: 'แก้ไขเรียบร้อย' });
@@ -4303,7 +4595,7 @@ window.loadFairnessReport = async () => {
             let lateMins = 0;
             uLogs.forEach(l => {
                 if (l.type !== 'เข้างาน') return;
-                const mins = calcLateMinutes(l.ts, shiftsByUserDate[`${uid}_${l.ts.toLocaleDateString('sv')}`]);
+                const mins = calcLateMinutes(l.ts, shiftsByUserDate[`${uid}_${l.ts.toLocaleDateString('sv')}`], l);
                 if (mins > 0) { lateCount++; lateMins += mins; }
             });
 
