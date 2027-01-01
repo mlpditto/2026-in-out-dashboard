@@ -7,7 +7,7 @@ import { thaiDay, dayLabel, taskGrace } from './personal-tasks.js?v=4.06.1';
 import { callPhone, phoneGrace } from './phone.js?v=4.05';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { COUNTS_ENABLED, totals } from './shift-counts.js?v=2';
+import { COUNTS_ENABLED, totals } from './shift-counts.js?v=3';
 import { getDocFromServer, runTransaction, serverTimestamp, getFirestore, collection, query, where, getDocs, getDocsFromServer, getDoc, setDoc, updateDoc, deleteDoc, doc, orderBy, addDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 

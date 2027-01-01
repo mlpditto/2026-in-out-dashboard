@@ -1,7 +1,7 @@
 import { addDays, QUICK_SHIFTS, dayState, shortShift } from './extern-shift.js?v=4.07';
 
-// Keep off until the owner has checked free quota and deployed the read rule.
-export const COUNTS_ENABLED = false;
+// Release requires the aggregate read rule and owner approval (SHIFT-TOTALS.md).
+export const COUNTS_ENABLED = true;
 export const MAX_AGE = 60 * 60 * 1000;
 export const externTeam = dept => ['Pharmacist Extern', '🎓 Pharmacist Extern'].includes(dept);
 const labels = QUICK_SHIFTS.map(pair => shortShift(pair.join('-')));

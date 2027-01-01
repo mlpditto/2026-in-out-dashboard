@@ -358,7 +358,8 @@
         .xs-pick-h { font-size: 0.82rem; color: #5a6478; margin-bottom: 8px; }
         .xs-pick-h b { color: #1c2333; }
         .xs-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-        .xs-c { flex-direction:column; display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 8px 2px; border: 1.5px solid #c9d0de; background: #fff;
+        .xs-c:has(> .xs-count) { flex-direction: column; }
+        .xs-c { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 8px 2px; border: 1.5px solid #c9d0de; background: #fff;
             color: #1c2333; border-radius: 9px; font-weight: 800; font-size: 0.9rem; font-family: inherit; }
         .xs-c.on { background: #1f56d8; color: #fff; border-color: #1f56d8; }
         .xs-c:focus-visible, .xs-link:focus-visible, .xs-tog input:focus-visible + .xs-sw { outline: 3px solid #1f56d8; outline-offset: 2px; }
@@ -1792,7 +1793,7 @@
             revision, EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.07';
         import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
         import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
-        import { COUNTS_ENABLED, externTeam, MAX_AGE, readCounts } from './shift-counts.js?v=2';
+        import { COUNTS_ENABLED, externTeam, MAX_AGE, readCounts } from './shift-counts.js?v=3';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { runTransaction, getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";

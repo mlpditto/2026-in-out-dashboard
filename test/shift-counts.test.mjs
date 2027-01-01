@@ -21,7 +21,7 @@ test('rebuilt after admin edits, day off, leave, custom shift and year rollover'
     assert.equal(data.days[6], '0,0,0,0,1');
 });
 test('all verified counts including zero and one show at 59 minutes, hidden at 60 and 61', () => {
-    assert.equal(COUNTS_ENABLED, false);
+    assert.equal(COUNTS_ENABLED, true);
     const data = sum(row('a'));
     assert.deepEqual(readCounts(data,date,now+59*60000).counts, [0,1,0,0,0]);
     assert.deepEqual(readCounts(data,date,now+3600000-1).counts, [0,1,0,0,0]);

@@ -1,4 +1,6 @@
-# Extern headcounts (draft, default off)
+# Extern headcounts (enabled in draft, release pending approval)
+
+**Counts disappear if the admin does not successfully reload the roster within 60 minutes.** There is no scheduled refresh. Employees can still submit shifts.
 
 Only the two stored spellings of the approved Extern department participate. There is no reliable branch field in the roster model. A small group, a count of one or changes between snapshots can reveal someone's likely attendance. Do not enable if this inference risk is unacceptable.
 
@@ -13,9 +15,9 @@ This is advisory, not live. Concurrent submissions appear together only after bo
 
 ## Daily incremental budget (synthetic examples)
 
-All valid slots are shown, including 0 and 1. No minimum team size. Missing, invalid or denied data and snapshots aged 60 minutes or more have no numeric fallback. The flag is off, so current extra reads and writes are zero.
+All valid slots are shown, including 0 and 1. No minimum team size. Missing, invalid or denied data and snapshots aged 60 minutes or more have no numeric fallback.
 
-[Firestore pricing and rules reads](https://firebase.google.com/docs/firestore/pricing) gives one eligible database per project 50,000 reads and 20,000 writes per day, resetting around midnight Pacific. These allowances are shared with existing traffic. No production usage was inspected.
+[Firestore pricing and rules reads](https://firebase.google.com/docs/firestore/pricing) gives one eligible database per project 50,000 reads and 20,000 writes per day, resetting around midnight Pacific. These allowances are shared with existing traffic.
 
 For A admin refreshes, U matching profiles (including pending), S schedule documents across **all departments** over seven days and E employee snapshot fetches, budget reads as A × (max(1,U) + max(1,S) + 2 + 5) + 3E. Budget up to A successful snapshot writes. The two queries have at most one range field each. The snapshot is read before fetching and again in the transaction. Allow an admin lookup for each of five admin operations and both profile and admin lookups per employee get. Actual rule lookups may be fewer. Retries and other application traffic are extra. Count refreshes after edits too.
 
@@ -24,10 +26,14 @@ For A admin refreshes, U matching profiles (including pending), S schedule docum
 | 10 | 20 | 350 | 100 | 4,070 (8.14%) | 10 (0.05%) |
 | 60 | 20 | 840 | 200 | 52,620 (105.24%) | 60 (0.30%) |
 
-Keep disabled if remaining quota or headroom for retries is unknown. Check existing usage and refresh frequency before approval. A billed database may incur charges.
+## Aggregate usage review (2027-01-01)
+
+The supplied eight-day baseline ranged from 671 to 66,654 reads/day. Two days exceeded 50,000 (66,654 and 60,716). Writes peaked at 28/day. Two active Functions suggest billing may be enabled, but billing access returned 403. The plan and exact cost remain unverified. Extra reads can incur charges on a billed project.
+
+With 12 matching profiles, 60 assumed admin refreshes and 200 assumed employee fetches per day, the previous seven-day volume of 28 schedule documents gives 3,420 extra reads/day (6.84% of the daily allowance). The upcoming seven-day volume of 5 gives 2,040 (4.08%). Either case adds up to 60 writes/day (0.30%). These are estimates before retries. Check usage after rollout.
 
 ## Release separately
 
-* A is on main. Verify quota and department mapping. Obtain separate approval for rules and release. Keep COUNTS_ENABLED false until approved. Update the off-state assertion in test/shift-counts.test.mjs only with the approved flag change and rerun all tests.
-* Apply the new read rule first. Enable COUNTS_ENABLED in shift-counts.js and bump its import query in both pages before publishing B. Open the admin roster, then verify the employee picker. A missing rule hides counts.
+* A is on main. The draft already enables COUNTS_ENABLED. Obtain owner approval covering rules, web release and possible charges before deploying or merging.
+* Apply only the new Firestore rules first. Then publish B, open the admin roster and verify the employee picker. A missing rule hides counts.
 * Roll back by removing the aggregate read grant first, then reverting the pages to A or turning off the flag with fresh import versions. The snapshot can remain private. Previously displayed counts may remain until expiry or reload. No schedule migration.
