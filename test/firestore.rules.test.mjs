@@ -468,3 +468,54 @@ describe('personal shift tasks', () => {
         await assertFails(deleteDoc(ref));
     });
 });
+
+describe('private shift totals', () => {
+    const viewer = () => testEnv.authenticatedContext('extern-demo').firestore();
+    const ref = db => doc(db, 'shiftTotals', 'extern');
+    const data = () => ({ start: TODAY, days: Array(7).fill('0,1,2,0,1'), at: serverTimestamp() });
+    test('approved Extern can get only the aggregate, never individual schedules or a list', async () => {
+        await setDoc(doc(admin(), 'users', 'extern-demo'), { status:'Approved', dept:'🎓 Pharmacist Extern' });
+        await assertSucceeds(setDoc(ref(admin()), data()));
+        await assertSucceeds(getDoc(ref(viewer())));
+        await assertFails(getDocs(collection(viewer(), 'shiftTotals')));
+        await assertFails(getDoc(doc(viewer(), 'schedules', UID + '_' + TODAY)));
+        await assertFails(getDocs(query(collection(viewer(), 'schedules'), where('userId', '==', UID))));
+        await assertFails(setDoc(ref(viewer()), data()));
+        await assertFails(updateDoc(ref(viewer()), { at:serverTimestamp() }));
+        await assertFails(deleteDoc(ref(viewer())));
+    });
+    test('approved staff cannot read another department in either direction', async () => {
+        const profile = doc(admin(), 'users', 'extern-demo');
+        await setDoc(ref(admin()), data());
+        await setDoc(doc(admin(), 'shiftTotals', 'other'), data());
+        await setDoc(profile, { status:'Approved', dept:'Pharmacy' });
+        await assertFails(getDoc(ref(viewer())));
+        await assertFails(updateDoc(doc(viewer(), 'users', 'extern-demo'), { dept:'Pharmacist Extern' }));
+        await updateDoc(profile, { dept:'Pharmacist Extern' });
+        await assertSucceeds(getDoc(ref(viewer())));
+        await assertFails(getDoc(doc(viewer(), 'shiftTotals', 'other')));
+    });
+    test('server permits 59 minutes and rejects 61 minutes', async () => {
+        await setDoc(doc(admin(), 'users', 'extern-demo'), { status:'Approved', dept:'Pharmacist Extern' });
+        const aged = minutes => ({ ...data(), at:Timestamp.fromMillis(Date.now() - minutes * 60000) });
+        await setDoc(ref(admin()), aged(59));
+        await assertSucceeds(getDoc(ref(viewer())));
+        await setDoc(ref(admin()), aged(61));
+        await assertFails(getDoc(ref(viewer())));
+    });
+    test('anonymous, unassigned and pending denied', async () => {
+        await setDoc(ref(admin()), data());
+        await assertFails(getDoc(ref(anon())));
+        await assertFails(getDoc(ref(colleague())));
+        await setDoc(doc(admin(), 'users', 'extern-demo'), { status:'Pending', dept:'Pharmacist Extern' });
+        await assertFails(getDoc(ref(viewer())));
+    });
+    test('extra fields, text, old and future totals are hidden', async () => {
+        await setDoc(doc(admin(), 'users', 'extern-demo'), { status:'Approved', dept:'Pharmacist Extern' });
+        for (const extra of [{ uid:'demo' }, { days:Array(7).fill('text') },
+            { at:Timestamp.fromMillis(Date.now() - 3700000) }, { at:Timestamp.fromMillis(Date.now() + 3700000) }]) {
+            await setDoc(ref(admin()), { ...data(), ...extra });
+            await assertFails(getDoc(ref(viewer())));
+        }
+    });
+});
