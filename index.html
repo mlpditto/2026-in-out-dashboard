@@ -1792,7 +1792,7 @@
             revision, EXTERN_LABEL, DEADLINE_LABEL, DAY_OFF_DETAIL } from './extern-shift.js?v=4.07';
         import { thaiDay as taskDay, taskGrace, monday, dueTasks, optionalTaskIO, taskCards, readResults } from './personal-tasks.js?v=4.06.1';
         import { cleanPhone, needsPhone, suggestPhone, PHONE_GRACE_MS } from './phone.js?v=4.05';
-        import { COUNTS_ENABLED, externTeam, MAX_AGE, readCounts } from './shift-counts.js?v=1';
+        import { COUNTS_ENABLED, externTeam, MAX_AGE, readCounts } from './shift-counts.js?v=2';
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { runTransaction, getDocFromServer, getDocsFromServer, arrayUnion, writeBatch, getFirestore, collection, doc, getDoc, setDoc, updateDoc, addDoc, query, where, getDocs, serverTimestamp, orderBy, limit }
             from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -3222,6 +3222,7 @@
                 countExpiry = setTimeout(() => {
                     xs.counts = null;
                     document.querySelectorAll('#externStrip .xs-count').forEach(el => el.remove());
+                    document.querySelectorAll('#externStrip [aria-describedby^="xsCount"]').forEach(el => el.removeAttribute('aria-describedby'));
                 }, value.at.toMillis() + MAX_AGE - Date.now());
                 if (xs.sel && !xs.custom) {
                     const active = document.activeElement;

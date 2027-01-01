@@ -23,13 +23,16 @@ export function totals(start, members, docs) {
     return { start, days: days.map(row => row.join(',')) };
 }
 
-// Firestore does not store nested arrays. Validate a whole day before displaying even a zero.
+// Match the rule for all seven rows. A verified zero is as useful as a one.
 export function readCounts(data, date, now = Date.now()) {
-    const at = data?.at?.toMillis?.();
+    const at = typeof data?.at?.toMillis === 'function' ? data.at.toMillis() : NaN;
     if (!Number.isFinite(at) || at - now > 60000 || now - at >= MAX_AGE || !Array.isArray(data.days) ||
         data.days.length !== 7 || !/^\d{4}-\d\d-\d\d$/.test(data.start)) return null;
     const i = (Date.parse(date) - Date.parse(data.start)) / 86400000;
+    if (!Number.isInteger(i) || i < 0 || i >= 7) return null;
+    for (const day of data.days) {
+        if (typeof day !== 'string' || !/^\d{1,6}(,\d{1,6}){4}$/.test(day)) return null;
+    }
     const row = data.days[i];
-    if (typeof row !== 'string' || !/^\d{1,6}(,\d{1,6}){4}$/.test(row)) return null;
     return { counts: row.split(',').map(Number), time: new Date(at + 7 * 3600000).toISOString().slice(11, 16) };
 }

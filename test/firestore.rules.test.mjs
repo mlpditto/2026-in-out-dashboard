@@ -484,7 +484,26 @@ describe('private shift totals', () => {
         await assertFails(updateDoc(ref(viewer()), { at:serverTimestamp() }));
         await assertFails(deleteDoc(ref(viewer())));
     });
-    test('wrong department, anonymous and pending denied', async () => {
+    test('approved staff cannot read another department in either direction', async () => {
+        const profile = doc(admin(), 'users', 'extern-demo');
+        await setDoc(ref(admin()), data());
+        await setDoc(doc(admin(), 'shiftTotals', 'other'), data());
+        await setDoc(profile, { status:'Approved', dept:'Pharmacy' });
+        await assertFails(getDoc(ref(viewer())));
+        await assertFails(updateDoc(doc(viewer(), 'users', 'extern-demo'), { dept:'Pharmacist Extern' }));
+        await updateDoc(profile, { dept:'Pharmacist Extern' });
+        await assertSucceeds(getDoc(ref(viewer())));
+        await assertFails(getDoc(doc(viewer(), 'shiftTotals', 'other')));
+    });
+    test('server permits 59 minutes and rejects 61 minutes', async () => {
+        await setDoc(doc(admin(), 'users', 'extern-demo'), { status:'Approved', dept:'Pharmacist Extern' });
+        const aged = minutes => ({ ...data(), at:Timestamp.fromMillis(Date.now() - minutes * 60000) });
+        await setDoc(ref(admin()), aged(59));
+        await assertSucceeds(getDoc(ref(viewer())));
+        await setDoc(ref(admin()), aged(61));
+        await assertFails(getDoc(ref(viewer())));
+    });
+    test('anonymous, unassigned and pending denied', async () => {
         await setDoc(ref(admin()), data());
         await assertFails(getDoc(ref(anon())));
         await assertFails(getDoc(ref(colleague())));

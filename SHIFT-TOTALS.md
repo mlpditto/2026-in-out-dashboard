@@ -11,8 +11,23 @@ The single shiftTotals/extern document holds a Thai start date, server publicati
 
 This is advisory, not live. Concurrent submissions appear together only after both commits are visible to the next refresh. Changing teams during the two reads can skew counts. A transaction skips a competing publisher if the snapshot changed while reading. Reload the admin roster to reconcile. The employee sees the publication time and needs to reload to see a later snapshot. After one hour, on error or missing data the counts disappear. Only a verified zero is displayed.
 
+## Daily incremental budget (synthetic examples)
+
+All valid slots are shown, including 0 and 1. No minimum team size. Missing, invalid or denied data and snapshots aged 60 minutes or more have no numeric fallback. The flag is off, so current extra reads and writes are zero.
+
+[Firestore pricing and rules reads](https://firebase.google.com/docs/firestore/pricing) gives one eligible database per project 50,000 reads and 20,000 writes per day, resetting around midnight Pacific. These allowances are shared with existing traffic. No production usage was inspected.
+
+For A admin refreshes, U matching profiles (including pending), S schedule documents across **all departments** over seven days and E employee snapshot fetches, budget reads as A × (max(1,U) + max(1,S) + 2 + 5) + 3E. Budget up to A successful snapshot writes. The two queries have at most one range field each. The snapshot is read before fetching and again in the transaction. Allow an admin lookup for each of five admin operations and both profile and admin lookups per employee get. Actual rule lookups may be fewer. Retries and other application traffic are extra. Count refreshes after edits too.
+
+| A | U | S | E | Reads | Writes |
+|---|---|---|---|---|---|
+| 10 | 20 | 350 | 100 | 4,070 (8.14%) | 10 (0.05%) |
+| 60 | 20 | 840 | 200 | 52,620 (105.24%) | 60 (0.30%) |
+
+Keep disabled if remaining quota or headroom for retries is unknown. Check existing usage and refresh frequency before approval. A billed database may incur charges.
+
 ## Release separately
 
-* Release A first. Verify free quota and the department mapping, approve privacy risk and test B on the emulator. Keep COUNTS_ENABLED false until approved.
+* A is on main. Verify quota and department mapping. Obtain separate approval for rules and release. Keep COUNTS_ENABLED false until approved. Update the off-state assertion in test/shift-counts.test.mjs only with the approved flag change and rerun all tests.
 * Apply the new read rule first. Enable COUNTS_ENABLED in shift-counts.js and bump its import query in both pages before publishing B. Open the admin roster, then verify the employee picker. A missing rule hides counts.
 * Roll back by removing the aggregate read grant first, then reverting the pages to A or turning off the flag with fresh import versions. The snapshot can remain private. Previously displayed counts may remain until expiry or reload. No schedule migration.
